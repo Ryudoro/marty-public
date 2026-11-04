@@ -1,0 +1,384 @@
+{
+  "schema_version": 1,
+  "models": [
+    {
+      "id": "scalar_toy",
+      "title": "Dynamic scalar UFO",
+      "source_page": "https://github.com/alphal00p/ufo_model_loader",
+      "archive_url": "https://github.com/alphal00p/ufo_model_loader/archive/refs/heads/main.zip",
+      "archive_kind": "zip",
+      "ufo_globs": [
+        "*/src/ufo_model_loader/data/models/scalars",
+        "**/data/models/scalars"
+      ],
+      "strict_policy": "must_pass",
+      "conversion_policy": "must_pass",
+      "expect": {
+        "min_particles": 3,
+        "min_parameters": 6,
+        "min_couplings": 1,
+        "min_lorentz": 1,
+        "min_vertices": 1,
+        "particle_names": [
+          "scalar_0",
+          "scalar_1",
+          "scalar_2"
+        ],
+        "pdg_codes": [
+          1000,
+          1001,
+          1002
+        ],
+        "vertex_subsets": [
+          [
+            "scalar_0",
+            "scalar_0",
+            "scalar_0"
+          ],
+          [
+            "scalar_0",
+            "scalar_1",
+            "scalar_2"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "dark_photon",
+      "title": "Dark photon tutorial UFO",
+      "source_page": "https://github.com/ymzhong/mg5_aMC_tutorial",
+      "archive_url": "https://github.com/ymzhong/mg5_aMC_tutorial/archive/refs/heads/main.zip",
+      "archive_kind": "zip",
+      "ufo_globs": [
+        "*/DarkPhoton_UFO",
+        "**/DarkPhoton_UFO"
+      ],
+      "strict_policy": "must_fail_with",
+      "strict_error_codes": [
+        "unsupported-spin"
+      ],
+      "conversion_policy": "permissive",
+      "expect": {
+        "min_particles": 20,
+        "min_parameters": 10,
+        "min_couplings": 10,
+        "min_lorentz": 5,
+        "min_vertices": 20,
+        "particle_names": [
+          "Ap",
+          "a",
+          "e-",
+          "e+",
+          "mu-",
+          "mu+",
+          "ta-",
+          "ta+"
+        ],
+        "pdg_codes": [
+          2001,
+          22,
+          11,
+          -11,
+          13,
+          -13,
+          15,
+          -15
+        ],
+        "vertex_subsets": [
+          [
+            "Ap",
+            "e-",
+            "e+"
+          ],
+          [
+            "Ap",
+            "mu-",
+            "mu+"
+          ],
+          [
+            "Ap",
+            "ta-",
+            "ta+"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "heavy_n_majorana",
+      "title": "HeavyN Majorana LO UFO",
+      "source_page": "https://cp3.irmp.ucl.ac.be/projects/feynrules/wiki/HeavyN",
+      "archive_url": "https://feynrules.irmp.ucl.ac.be/raw-attachment/wiki/HeavyN/Seesaw_TypeI_UFO.tgz",
+      "archive_kind": "tar.gz",
+      "ufo_globs": [
+        "Seesaw_TypeI_UFO",
+        "*/Seesaw_TypeI_UFO",
+        "**/Seesaw_TypeI_UFO"
+      ],
+      "strict_policy": "probe",
+      "conversion_policy": "permissive",
+      "expect": {
+        "min_particles": 20,
+        "min_parameters": 10,
+        "min_couplings": 10,
+        "min_lorentz": 5,
+        "min_vertices": 20,
+        "particle_names": [
+          "N1",
+          "N2",
+          "N3"
+        ],
+        "pdg_codes": [
+          9900012,
+          9900014,
+          9900016
+        ],
+        "self_conjugate_pdgs": [
+          9900012,
+          9900014,
+          9900016
+        ],
+        "particle_partner_groups": [
+          {
+            "anchor": "N1",
+            "any_of": [
+              "W+",
+              "W-",
+              "Z",
+              "H"
+            ]
+          },
+          {
+            "anchor": "N2",
+            "any_of": [
+              "W+",
+              "W-",
+              "Z",
+              "H"
+            ]
+          },
+          {
+            "anchor": "N3",
+            "any_of": [
+              "W+",
+              "W-",
+              "Z",
+              "H"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "anomaly_free_zprime",
+      "title": "Anomaly-free Z-prime NLO UFO",
+      "source_page": "https://cp3.irmp.ucl.ac.be/projects/feynrules/wiki/anomalyfreeZprime",
+      "archive_url": "https://feynrules.irmp.ucl.ac.be/raw-attachment/wiki/anomalyfreeZprime/AnoFree_NLO_simp_16_mt_UFO.zip",
+      "archive_kind": "zip",
+      "ufo_globs": [
+        "AnoFree_NLO_simp_16_mt_UFO",
+        "*/AnoFree_NLO_simp_16_mt_UFO",
+        "**/AnoFree_NLO_simp_16_mt_UFO",
+        "**/*UFO"
+      ],
+      "strict_policy": "probe",
+      "conversion_policy": "permissive",
+      "expect": {
+        "min_particles": 20,
+        "min_parameters": 10,
+        "min_couplings": 10,
+        "min_lorentz": 5,
+        "min_vertices": 20,
+        "particle_name_regexes": [
+          "(?i)z.?p",
+          "(?i)(chi|xd|dm)"
+        ],
+        "optional_collections_at_least_one_of": [
+          "ct_vertices",
+          "ct_parameters"
+        ]
+      }
+    },
+    {
+      "id": "inert_doublet",
+      "title": "Inert Doublet Model LO UFO",
+      "source_page": "https://cp3.irmp.ucl.ac.be/projects/feynrules/wiki/InertDoublet",
+      "archive_url": "https://cp3.irmp.ucl.ac.be/projects/feynrules/raw-attachment/wiki/InertDoublet/InertDoublet_UFO.tar.gz",
+      "archive_kind": "tar.gz",
+      "ufo_globs": [
+        "InertDoublet_UFO",
+        "*/InertDoublet_UFO",
+        "**/InertDoublet_UFO",
+        "**/*UFO"
+      ],
+      "strict_policy": "probe",
+      "conversion_policy": "permissive",
+      "import_timeout": 300.0,
+      "expect": {
+        "min_particles": 20,
+        "min_parameters": 15,
+        "min_couplings": 15,
+        "min_lorentz": 5,
+        "min_vertices": 20
+      }
+    },
+    {
+      "id": "two_higgs_doublet",
+      "title": "General Two-Higgs-Doublet Model LO UFO",
+      "source_page": "https://cp3.irmp.ucl.ac.be/projects/feynrules/wiki/2HDM",
+      "archive_url": "https://cp3.irmp.ucl.ac.be/projects/feynrules/raw-attachment/wiki/2HDM/2HDM_UFO.tar.gz",
+      "archive_kind": "tar.gz",
+      "ufo_globs": [
+        "2HDM_UFO",
+        "*/2HDM_UFO",
+        "**/2HDM_UFO",
+        "**/*UFO"
+      ],
+      "strict_policy": "probe",
+      "conversion_policy": "permissive",
+      "import_timeout": 300.0,
+      "expect": {
+        "min_particles": 20,
+        "min_parameters": 20,
+        "min_couplings": 20,
+        "min_lorentz": 5,
+        "min_vertices": 20
+      }
+    },
+    {
+      "id": "vector_leptoquark",
+      "title": "Vector Leptoquark with coloron, Z-prime and vector-like fermions UFO",
+      "source_page": "https://cp3.irmp.ucl.ac.be/projects/feynrules/wiki/LeptoQuark",
+      "archive_url": "https://cp3.irmp.ucl.ac.be/projects/feynrules/raw-attachment/wiki/LeptoQuark/vector_LQ_UFO.zip",
+      "archive_kind": "zip",
+      "ufo_globs": [
+        "vector_LQ_UFO",
+        "*/vector_LQ_UFO",
+        "**/vector_LQ_UFO",
+        "**/*UFO"
+      ],
+      "strict_policy": "probe",
+      "conversion_policy": "permissive",
+      "import_timeout": 450.0,
+      "expect": {
+        "min_particles": 20,
+        "min_parameters": 20,
+        "min_couplings": 20,
+        "min_lorentz": 5,
+        "min_vertices": 20
+      }
+    },
+    {
+      "id": "standard_model_nlo",
+      "title": "Standard Model NLO UFO",
+      "source_page": "https://cp3.irmp.ucl.ac.be/projects/feynrules/wiki/StandardModel",
+      "archive_url": "https://cp3.irmp.ucl.ac.be/projects/feynrules/raw-attachment/wiki/StandardModel/SM_NLO.tar.gz",
+      "archive_kind": "tar.gz",
+      "ufo_globs": [
+        "SM_NLO",
+        "*/SM_NLO",
+        "**/SM_NLO",
+        "**/*UFO"
+      ],
+      "strict_policy": "probe",
+      "conversion_policy": "permissive",
+      "import_timeout": 600.0,
+      "expect": {
+        "min_particles": 20,
+        "min_parameters": 20,
+        "min_couplings": 20,
+        "min_lorentz": 5,
+        "min_vertices": 50,
+        "particle_names": [
+          "W+",
+          "W-",
+          "Z",
+          "H",
+          "t",
+          "t~",
+          "b",
+          "b~",
+          "e-",
+          "e+",
+          "ve",
+          "ve~"
+        ]
+      }
+    },
+    {
+      "id": "scalar_leptoquark",
+      "title": "Complete scalar-leptoquark UFO (SLQrules)",
+      "source_page": "https://cp3.irmp.ucl.ac.be/projects/feynrules/wiki/SLQrules",
+      "archive_url": "https://cp3.irmp.ucl.ac.be/projects/feynrules/raw-attachment/wiki/SLQrules/UFO.zip",
+      "archive_kind": "zip",
+      "ufo_globs": [
+        "UFO",
+        "*/UFO",
+        "**/UFO",
+        "**/*UFO"
+      ],
+      "strict_policy": "probe",
+      "conversion_policy": "permissive",
+      "import_timeout": 900.0,
+      "expect": {
+        "min_particles": 30,
+        "min_parameters": 30,
+        "min_couplings": 30,
+        "min_lorentz": 5,
+        "min_vertices": 50,
+        "particle_name_regexes": [
+          "(?i)(s1|s3|r2|lq)"
+        ]
+      }
+    },
+    {
+      "id": "alp_linear_eft",
+      "title": "Linear ALP EFT UFO",
+      "source_page": "https://cp3.irmp.ucl.ac.be/projects/feynrules/wiki/ALPsEFT",
+      "archive_url": "https://cp3.irmp.ucl.ac.be/projects/feynrules/raw-attachment/wiki/ALPsEFT/ALP_linear_UFO.tar.gz",
+      "archive_kind": "tar.gz",
+      "ufo_globs": [
+        "ALP_linear_UFO",
+        "*/ALP_linear_UFO",
+        "**/ALP_linear_UFO",
+        "**/*UFO"
+      ],
+      "strict_policy": "probe",
+      "conversion_policy": "permissive",
+      "import_timeout": 600.0,
+      "expect": {
+        "min_particles": 10,
+        "min_parameters": 10,
+        "min_couplings": 5,
+        "min_lorentz": 3,
+        "min_vertices": 5,
+        "particle_name_regexes": [
+          "(?i)^(a|alp)$"
+        ]
+      }
+    },
+    {
+      "id": "mssm_sps1a",
+      "title": "MSSM SPS1a UFO",
+      "source_page": "https://cp3.irmp.ucl.ac.be/projects/feynrules/wiki/MSSM",
+      "archive_url": "https://cp3.irmp.ucl.ac.be/projects/feynrules/raw-attachment/wiki/MSSM/sps1a_ufo.tgz",
+      "archive_kind": "tgz",
+      "ufo_globs": [
+        "sps1a_ufo",
+        "*/sps1a_ufo",
+        "**/sps1a_ufo",
+        "**/*UFO",
+        "**/*ufo"
+      ],
+      "strict_policy": "probe",
+      "conversion_policy": "permissive",
+      "import_timeout": 900.0,
+      "expect": {
+        "min_particles": 30,
+        "min_parameters": 30,
+        "min_couplings": 30,
+        "min_lorentz": 5,
+        "min_vertices": 50
+      }
+    }
+  ]
+}

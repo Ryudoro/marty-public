@@ -1,0 +1,10 @@
+from .object_library import Parameter
+ZERO = Parameter(name='ZERO', nature='internal', type='real', value=0.0, texname='0')
+MF = Parameter(name='MF', nature='external', type='real', value=10.0, texname='M_F')
+Mf = Parameter(name='Mf', nature='external', type='real', value=0.1, texname='m_f')
+MS = Parameter(name='MS', nature='external', type='real', value=20.0, texname='M_S')
+MP = Parameter(name='MP', nature='external', type='real', value=25.0, texname='M_P')
+W0 = Parameter(name='W0', nature='internal', type='real', value=0.0, texname='0')
+kappa = Parameter(name='kappa', nature='external', type='complex', value={'__complex__': [0.01, 0.02]}, texname='kappa')
+yD = Parameter(name='yD', nature='external', type='real', value=0.02, texname='y_D')
+y5 = Parameter(name='y5', nature='external', type='real', value=0.03, texname='y_5')
