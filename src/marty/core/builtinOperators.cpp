@@ -327,13 +327,13 @@ static void setUpDim6FermionOrder(WilsonSet const & wilsons,
                      "size "
                          + std::to_string(fermionOrder.size()) + " given.")
     }
-    else {
-        auto order_cpy = fermionOrder;
-        std::sort(order_cpy.begin(), order_cpy.end());
-        HEPAssert((order_cpy == std::vector<int>{0, 1, 2, 3}),
-                  mty::error::ValueError,
-                  "Fermion ordering should contain integers between 0 and 3.")
-    }
+    // Validate regardless of whether the order came from an explicit
+    // argument, saved FeynOptions, or the automatic heuristic.
+    auto order_cpy = fermionOrder;
+    std::sort(order_cpy.begin(), order_cpy.end());
+    HEPAssert((order_cpy == std::vector<int>{0, 1, 2, 3}),
+              mty::error::ValueError,
+              "Fermion ordering must be a permutation of integers 0..3.")
 }
 
 static std::array<csl::Expr, 4>

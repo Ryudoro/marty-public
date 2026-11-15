@@ -418,12 +418,18 @@ void AmplitudeInitializer::orderInsertions(
             std::swap(fermions[i], fermions[mini]);
         }
     }
+    // fermions[newPosition] is the OLD fermion position. A fermionOrder
+    // entry names an old position, so we must apply the INVERSE permutation.
     std::vector<int> newFermionOrder(fermionOrder.size());
-    iF = 0;
-    for (size_t i = 0; i != fermions.size(); ++i) {
-        if (fermions[i] != -1) {
-            newFermionOrder[iF++] = fermionOrder[fermions[i]];
+    if (!fermionOrder.empty()) {
+        std::vector<int> oldToNew(fermionOrder.size(), -1);
+        iF = 0;
+        for (size_t i = 0; i < fermions.size(); ++i) {
+            if (fermions[i] != -1)
+                oldToNew.at(fermions[i]) = iF++;
         }
+        for (size_t i = 0; i < fermionOrder.size(); ++i)
+            newFermionOrder[i] = oldToNew.at(fermionOrder[i]);
     }
     kinematics.applyPermutation(indices);
     options.setFermionOrder(newFermionOrder);

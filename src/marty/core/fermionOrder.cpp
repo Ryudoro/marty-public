@@ -17,6 +17,7 @@
 #include "insertion.h"
 #include "mrtError.h"
 #include "quantumField.h"
+#include <algorithm>
 #include <numeric>
 
 namespace mty {
@@ -64,80 +65,69 @@ std::vector<mty::Insertion *> fermionsOf(std::vector<mty::Insertion> &fields)
     return qfields;
 }
 
-void applyGoodAdjacentOrder(
-    std::vector<int> &                         numbers,
-    std::vector<size_t> &                      indicesLeft,
-    std::vector<mty::Insertion const *> const &fermions)
-{
-    for (size_t i = 0; i != indicesLeft.size(); i += 2) {
-        const size_t index     = indicesLeft[i];
-        auto const & left      = *fermions[numbers[index]];
-        auto const & right     = *fermions[numbers[index + 1]];
-        const auto   firstLeft = begin(indicesLeft);
-        if (ordered(left, right)) {
-            indicesLeft.erase(firstLeft + i, firstLeft + i + 2);
-            i -= 2;
-        }
-        else if (ordered(right, left)) {
-            std::swap(numbers[index], numbers[index + 1]);
-            indicesLeft.erase(firstLeft + i, firstLeft + i + 2);
-            i -= 2;
-        }
-    }
-}
-
-void applyGoodNonAdjacentOrder(
-    std::vector<int> &                         numbers,
-    std::vector<size_t> &                      indicesLeft,
-    std::vector<mty::Insertion const *> const &fermions)
-{
-    for (size_t i = 0; i != indicesLeft.size(); i += 2) {
-        const size_t index_i = indicesLeft[i];
-        auto const & left    = *fermions[numbers[index_i]];
-        for (size_t j = i + 2; j != indicesLeft.size(); ++j) {
-            const size_t index_j   = indicesLeft[j];
-            auto const & right     = *fermions[numbers[index_j]];
-            auto const   firstLeft = begin(indicesLeft);
-            if (ordered(left, right)) {
-                std::swap(numbers[index_i + 1], numbers[index_j]);
-                indicesLeft.erase(firstLeft + i);
-                indicesLeft.erase(firstLeft + j);
-                i -= 2;
-                break;
-            }
-            else if (ordered(right, left)) {
-                std::swap(numbers[index_i + 1], numbers[index_j]);
-                std::swap(numbers[index_i], numbers[index_i + 1]);
-                indicesLeft.erase(firstLeft + i);
-                indicesLeft.erase(firstLeft + j);
-                i -= 2;
-                break;
-            }
-        }
-    }
-}
-
+// The default pairing is a stable *heuristic*: it chooses the first usable
+// partner for each remaining field and orients each pair if possible. It is
+// not a Fierz/canonical EFT operator basis. Never mutate a vector through
+// an iterator invalidated by erase() (the previous implementation did).
 std::vector<int>
 defaultFermionOrder(std::vector<mty::Insertion const *> const &fields)
 {
-    std::vector<int> numbers(fields.size());
-    std::iota(begin(numbers), end(numbers), 0);
-    if (fields.size() & 1)
-        return numbers;
-    std::vector<size_t> indicesLeft(fields.size());
-    std::iota(begin(indicesLeft), end(indicesLeft), 0);
-    applyGoodAdjacentOrder(numbers, indicesLeft, fields);
-    applyGoodNonAdjacentOrder(numbers, indicesLeft, fields);
+    std::vector<int> remaining(fields.size());
+    std::iota(remaining.begin(), remaining.end(), 0);
+    if (fields.size() % 2 != 0)
+        return remaining;
 
-    return numbers;
+    std::vector<int> result;
+    result.reserve(fields.size());
+    while (!remaining.empty()) {
+        const int first = remaining.front();
+        size_t partnerPos = 1;
+        // Prefer the existing adjacent pair when it admits an orientation.
+        // Otherwise, choose the first remaining compatible partner.
+        if (!ordered(*fields[first], *fields[remaining[partnerPos]])
+            && !ordered(*fields[remaining[partnerPos]], *fields[first])) {
+            for (size_t j = 2; j < remaining.size(); ++j) {
+                if (ordered(*fields[first], *fields[remaining[j]])
+                    || ordered(*fields[remaining[j]], *fields[first])) {
+                    partnerPos = j;
+                    break;
+                }
+            }
+        }
+        const int second = remaining[partnerPos];
+        if (ordered(*fields[second], *fields[first])) {
+            result.push_back(second);
+            result.push_back(first);
+        }
+        else {
+            result.push_back(first);
+            result.push_back(second);
+        }
+        remaining.erase(remaining.begin() + partnerPos);
+        remaining.erase(remaining.begin());
+    }
+    return result;
 }
 
 void applyFermionOrder(std::vector<mty::Insertion> &insertions,
                        std::vector<int> const &     order)
 {
     std::vector<mty::Insertion *> fermions = fermionsOf(insertions);
-    if (fermions.size() != order.size())
-        return;
+    HEPAssert(fermions.size() == order.size(),
+              mty::error::ValueError,
+              "Fermion order size does not match the external fermion count: "
+                  + std::to_string(order.size()) + " vs "
+                  + std::to_string(fermions.size()))
+    HEPAssert(order.size() % 2 == 0,
+              mty::error::ValueError,
+              "Fermion order must contain an even number of entries.")
+    auto sortedOrder = order;
+    std::sort(sortedOrder.begin(), sortedOrder.end());
+    for (size_t i = 0; i < sortedOrder.size(); ++i) {
+        HEPAssert(sortedOrder[i] == static_cast<int>(i),
+                  mty::error::ValueError,
+                  "Fermion order must be a permutation of 0..N-1.")
+    }
     for (size_t i = 0; i != order.size() / 2; ++i) {
         const int i1 = order[2 * i];
         const int i2 = order[2 * i + 1];

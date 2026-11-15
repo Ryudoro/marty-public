@@ -675,11 +675,14 @@ Model::computeWilsonCoefficients(int                           order,
     if (nTot == 4 && nF == 4) {
         if (feynOptions.getFermionOrder().empty()) {
             CallHEPError(mty::error::RuntimeError,
-                         "A fermion order order must be provided for the dim "
-                         "6 Wilson "
-                         "coefficient calculation through the FeynOptions "
-                         "object.")
+                         "A fermion order must be provided for the dim 6 "
+                         "Wilson coefficient calculation through FeynOptions.")
         }
+        auto checkedOrder = feynOptions.getFermionOrder();
+        std::sort(checkedOrder.begin(), checkedOrder.end());
+        HEPAssert(checkedOrder == std::vector<int>({0, 1, 2, 3}),
+                  mty::error::ValueError,
+                  "Four-fermion Wilson order must be a permutation of 0..3.")
         return computeWilsonCoefficients_4Fermions(insertions, feynOptions);
     }
     return computeWilsonCoefficients_default(OneLoop, insertions, feynOptions);
