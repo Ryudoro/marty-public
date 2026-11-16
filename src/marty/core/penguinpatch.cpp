@@ -138,14 +138,30 @@ static void orderOperators(std::vector<Wilson> &wilsons,
         bool        hasP1 = contains(op, p1);
         bool        hasP2 = contains(op, p2);
         bool hasGamma5 = op->dependsExplicitlyOn(mty::dirac4.gamma_chir.get());
-        if (hasP1) {
-            res[hasGamma5] = wil;
-        }
-        else if (hasP2) {
-            res[2 + hasGamma5] = wil;
+        HEPAssert(!(hasP1 && hasP2),
+                  mty::error::RuntimeError,
+                  "Penguin patch received an operator with both external "
+                  "momenta; its six-slot decomposition is ambiguous.")
+        const size_t slot = hasP1 ? static_cast<size_t>(hasGamma5)
+                          : hasP2 ? 2 + static_cast<size_t>(hasGamma5)
+                                  : 4 + static_cast<size_t>(hasGamma5);
+        if (res[slot].op.getOp() == CSL_0) {
+            res[slot] = wil;
         }
         else {
-            res[4 + hasGamma5] = wil;
+            // Accumulate identical operators (including their normalization),
+            // but never silently overwrite distinct structures in one slot.
+            HEPAssert(res[slot].op == wil.op,
+                      mty::error::RuntimeError,
+                      "Two distinct penguin operators occupy the same slot; "
+                      "refusing to silently discard one.")
+            HEPAssert(res[slot].op.getFactor() != CSL_0,
+                      mty::error::ValueError,
+                      "Zero operator factor in penguin patch.")
+            res[slot].coef.setCoefficient(
+                res[slot].coef.getCoefficient()
+                + wil.coef.getCoefficient() * wil.op.getFactor()
+                      / res[slot].op.getFactor());
         }
     }
     wilsons = std::move(res);
@@ -218,7 +234,7 @@ static void applyPenguinPatch_implementation(std::vector<Wilson> &   wilsons,
         O3.coef.setCoefficient(CSL_0);
         O3c.coef.setCoefficient(CSL_0);
     }
-    if (eval_m1 == eval_m2) {
+    else if (eval_m1 == eval_m2) {
         if (data.eta1 * data.s1 == data.eta2 * data.s2) {
             O3.coef.setCoefficient(-F * qSquared / (2 * m1_tilde));
             O3c.coef.setCoefficient(CSL_0);

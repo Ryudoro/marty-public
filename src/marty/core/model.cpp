@@ -826,8 +826,9 @@ WilsonSet Model::computeWilsonPenguins_4Fermions(Kinematics const &kinematics,
                                                        {other1, other2},
                                                        mediator,
                                                        feynOptions);
-            if (!contrib.empty() && mty::option::verboseAmplitude) {
-                std::cout << "Found penguins for \"" << mediator->getName()
+            if (!contrib.empty()) {
+                if (mty::option::verboseAmplitude)
+                    std::cout << "Found penguins for \"" << mediator->getName()
                           << "\" mediator !" << std::endl;
                 for (const auto &wil : contrib)
                     addWilson(wil, res, false);
@@ -842,8 +843,9 @@ WilsonSet Model::computeWilsonPenguins_4Fermions(Kinematics const &kinematics,
                                                            {other1, other2},
                                                            AntiPart(mediator),
                                                            feynOptions);
-                if (!contrib.empty() && mty::option::verboseAmplitude) {
-                    std::cout << "Found penguins for \"" << mediator->getName()
+                if (!contrib.empty()) {
+                    if (mty::option::verboseAmplitude)
+                        std::cout << "Found penguins for \"" << mediator->getName()
                               << "\" mediator !" << std::endl;
                     for (const auto &wil : contrib)
                         addWilson(wil, res, false);
