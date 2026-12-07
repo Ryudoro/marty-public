@@ -787,7 +787,7 @@ bool Graph::isValid() const
     auto                     first = vertices[0][0];
     auto [cycleLength, _, __]
         = walk(points.begin(), points.begin(), first, vertices);
-    if (cycleLength == 1 && mty::option::excludeMassCorrections)
+    if (cycleLength == 1 && mty::option::excludeTadpoles)
         return false;
     if (cycleLength == 2 && mty::option::excludeMassCorrections)
         return false;
