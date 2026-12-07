@@ -747,9 +747,9 @@ Graph::LoopInformation Graph::walk(std::vector<csl::Tensor>::iterator first,
                                    std::vector<Vertex> const         &vertices,
                                    LoopInformation                    previous)
 {
-    *last = node->field->getPoint();
+    auto point = node->field->getPoint();
     for (auto iter = first; iter != last; ++iter)
-        if (iter->get() == last->get()) {
+        if (iter->get() == point.get()) {
             auto [length, external] = countExternalLegs(iter, last, vertices);
             previous.nLegs          = length;
             previous.isExternalCorrection = external;
@@ -758,6 +758,7 @@ Graph::LoopInformation Graph::walk(std::vector<csl::Tensor>::iterator first,
                 previous.loopFields.end());
             return previous;
         }
+    *last = point;
     ++last;
     previous.loopFields.push_back(node->field);
     previous.loopFields.push_back(node->partner.lock()->field);
