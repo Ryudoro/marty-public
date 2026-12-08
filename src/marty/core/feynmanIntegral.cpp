@@ -1432,6 +1432,8 @@ csl::Expr getDivergentFactor(IntegralType                  type,
     case IntegralType::A:
         if (integral_id == aa0)
             return -2 * arguments[0];
+        if (integral_id == aa00)
+            return -arguments[0] * arguments[0] / 2;
         break;
     case IntegralType::B:
         if (integral_id == bb0)
