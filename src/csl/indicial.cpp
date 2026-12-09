@@ -3479,6 +3479,7 @@ Expr IProd::suppressTerm(Expr_info term) const
     newArgs.reserve(size());
     for (size_t i = 0; i < size(); i++) {
         if (not matched) {
+            constraints.clear(); // A failed candidate may leave partial mappings.
             if (term->getType() != csl::Type::Pow
                 and term->compareWithDummy(argument[i].get(), constraints)) {
                 matched = true;
