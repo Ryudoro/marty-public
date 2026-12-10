@@ -197,6 +197,8 @@ GExpr chiralTrace(std::vector<GammaIndex> const &indices,
         }
     }
     LOG("Final res :", sgl::sum_s(terms))
-    return sgl::sum_s(terms);
+    // Each unordered set of metric pairs is counted once per choice of
+    // its first pair. Normalize the recursive sum at this depth.
+    return sgl::sum_s(terms) / csl::int_s((N - 4) / 2);
 }
 } // namespace sgl::tracer
