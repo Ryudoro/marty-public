@@ -32,6 +32,8 @@
 #include "quantumFieldTheory.h"
 #include "wilson.h"
 #include <numeric>
+#include <algorithm>
+#include <stdexcept>
 
 #include "amplitudeInitializer.h"
 #include "amplitudeSimplification.h"
@@ -746,7 +748,13 @@ WilsonSet Model::computeSingleWilsonPenguin_4Fermions(
     Insertion const                 &mediator,
     FeynOptions                      feynOptions)
 {
-    // feynOptions.verboseAmplitude = false;
+    // The four external occurrences, not field descriptors, define the route.
+    std::vector<size_t> occurrenceOrder{treeCoupling.first, treeCoupling.second,
+                                        loopCoupling.first, loopCoupling.second};
+    auto sortedOrder = occurrenceOrder;
+    std::sort(sortedOrder.begin(), sortedOrder.end());
+    if (kinematics.size() != 4 || sortedOrder != std::vector<size_t>{0, 1, 2, 3})
+        throw std::runtime_error("Invalid four-fermion penguin occurrences");
     auto const            &insertions     = kinematics.getInsertions();
     std::vector<Insertion> treeInsertions = {insertions[treeCoupling.first],
                                              insertions[treeCoupling.second],
@@ -787,15 +795,43 @@ WilsonSet Model::computeSingleWilsonPenguin_4Fermions(
     }
     Amplitude connexion
         = connectAmplitudes(treeAmplitude, loopAmplitude, feynOptions);
-    connexion.setKinematics(kinematics.alignedWith(connexion.getKinematics()));
+    auto const &connected = connexion.getKinematics();
+    if (connected.size() != 4)
+        throw std::runtime_error("Invalid connected penguin size");
+    std::vector<Insertion> target;
+    std::vector<csl::Tensor> points;
+    std::vector<csl::Expr> spins;
+    auto const &globalSpins = kinematics.getExternalSpinTensors();
+    if (!globalSpins.empty() && globalSpins.size() != 4)
+        throw std::runtime_error("Invalid global penguin spin metadata");
+    for (size_t j = 0; j < 4; ++j) {
+        auto i = occurrenceOrder[j];
+        if (!(connected.insertion(j) == kinematics.insertion(i))
+            || connected.getIndices().at(j) != j + 1)
+            throw std::runtime_error("Invalid connected penguin occurrence order");
+        target.push_back(kinematics.insertion(i));
+        points.push_back(kinematics.momentum(i));
+        if (!globalSpins.empty())
+            spins.push_back(globalSpins.at(i));
+    }
+    Kinematics aligned(target, points);
+    if (!spins.empty())
+        aligned.setExternalSpinTensors(spins);
+    for (size_t i = 0; i < 4; ++i) {
+        if (aligned.momentum(i).get() != kinematics.momentum(occurrenceOrder[i]).get())
+            throw std::runtime_error("Invalid penguin momentum mapping");
+        for (size_t j = 0; j < i; ++j)
+            if (aligned.momentum(i).get() == aligned.momentum(j).get())
+                throw std::runtime_error("Duplicate penguin momentum occurrence");
+        for (size_t j = 0; j < 4; ++j)
+            if (aligned.squaredMomentum(i, j) != kinematics.squaredMomentum(occurrenceOrder[i], occurrenceOrder[j]))
+                throw std::runtime_error("Invalid penguin momentum invariant");
+    }
+    connexion.setKinematics(aligned);
     connexion.setKinematics(kinematics, false); // Do not apply any replacement
     feynOptions.setFermionOrder(fermionOrder);
-    std::vector<Insertion> order = {insertions[treeCoupling.first],
-                                    insertions[treeCoupling.second],
-                                    insertions[loopCoupling.first],
-                                    insertions[loopCoupling.second]};
-    int sign = fermionSign(kinematics.getInsertions(), order);
-    if (sign != -1) {
+    const int sign = matchingFermionSign(std::vector<int>(occurrenceOrder.begin(), occurrenceOrder.end()));
+    if (sign != 1) {
         for (auto &diag : connexion.getDiagrams())
             diag.getExpression() *= sign;
     }
