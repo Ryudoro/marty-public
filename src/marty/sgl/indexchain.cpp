@@ -635,8 +635,8 @@ GExpr IndexChain::applyEOM(MomentumIndex const &p) const
                     LOG("Sigma EOM")
                     bool firstIndex
                         = p.indices()[0] == m_argument[i]->indices()[0];
-                    if (left != firstIndex)
-                        sign *= -1;
+                    const int orientation = (left == firstIndex) ? 1 : -1;
+                    sign *= orientation;
                     // No need to commute
                     IndexChain res1{*this};
                     res1.m_argument[i] = m_argument[i]->copy();
@@ -649,9 +649,9 @@ GExpr IndexChain::applyEOM(MomentumIndex const &p) const
                     LOG("Term 1 :", p_expr, res2.copy())
                     LOG("Term 2 :", cslexpr_s(p.mass()), res1.copy())
                     LOG("Total res :",
-                        sign * p_expr * res2.copy()
+                        csl::int_s(-orientation) * p_expr * res2.copy()
                             + sign * p.mass() * res1.copy())
-                    return sign * p_expr * res2.copy()
+                    return csl::int_s(-orientation) * p_expr * res2.copy()
                            + sign * cslexpr_s(p.mass()) * res1.copy();
                 }
             }
