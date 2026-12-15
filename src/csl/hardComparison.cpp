@@ -23,7 +23,7 @@ getAllPossiblePermutations(std::vector<csl::Expr> const &tensors)
             if (tensor1->getParent_info() == tensor2->getParent_info()
                 && tensor1->isComplexConjugate()
                        == tensor2->isComplexConjugate()) {
-                permutations.back().push_back(i);
+                permutations.back().push_back(indicesLeft[i]);
                 indicesLeft.erase(indicesLeft.begin() + i);
                 --i;
             }
