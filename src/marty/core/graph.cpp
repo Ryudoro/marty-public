@@ -23,12 +23,38 @@
 #include "mrtUtils.h"
 #include "mrtlog.h"
 #include "wick.h"
+#include <limits>
 
 using namespace std;
 using namespace csl;
 using namespace mty;
 
 namespace mty::wick {
+
+namespace {
+// Experimental V283: identity tags are used only by ruledCalculation.
+constexpr size_t ruleIdentityTag = size_t(1) << (std::numeric_limits<size_t>::digits - 1);
+using RuleIdentityMap = std::map<csl::Tensor, size_t>;
+thread_local RuleIdentityMap const *activeRuleIdentities = nullptr;
+struct ScopedRuleIdentities {
+    RuleIdentityMap const *previous;
+    explicit ScopedRuleIdentities(RuleIdentityMap const &ids)
+        : previous(activeRuleIdentities) { activeRuleIdentities = &ids; }
+    ~ScopedRuleIdentities() { activeRuleIdentities = previous; }
+    ScopedRuleIdentities(ScopedRuleIdentities const &) = delete;
+    ScopedRuleIdentities &operator=(ScopedRuleIdentities const &) = delete;
+};
+// Only restrict comparisons of two tagged, internal interaction points.
+bool sameRuleIdentity(csl::Tensor const &a, csl::Tensor const &b)
+{
+    if (!activeRuleIdentities) return true;
+    auto ia = activeRuleIdentities->find(a), ib = activeRuleIdentities->find(b);
+    if (ia == activeRuleIdentities->end() || ib == activeRuleIdentities->end()) return true;
+    if (!(ia->second & ruleIdentityTag) || !(ib->second & ruleIdentityTag)) return true;
+    return ia->second == ib->second;
+}
+} // namespace
+
 
 ///////////////////////////////////////////////////
 /*************************************************/
@@ -125,6 +151,10 @@ bool Vertex::containsExplicit(const mty::QuantumField *field) const
 bool Vertex::isDegenerateWith(const Vertex &other) const
 {
     if (size() != other.size())
+        return false;
+    // Vertex stores map IDs plus one. Tagged IDs represent rule identity,
+    // not the occurrence position. Distinct rules cannot share a family.
+    if ((id & ruleIdentityTag) && (other.id & ruleIdentityTag) && id != other.id)
         return false;
     if (id != 0 and id == other.id)
         return true;
@@ -1213,6 +1243,11 @@ bool Graph::compareFieldsDummyPoint(const QuantumField            *fieldA,
 
     csl::Tensor pointA = fieldA->getPoint();
     csl::Tensor pointB = fieldB->getPoint();
+    // Do not collapse distinct rule assignments while summing Wick graphs.
+    // Outside this calculation the historical graph comparison is unchanged.
+    if (!fieldBlind && !fieldA->isExternal() && !fieldB->isExternal()
+        && !sameRuleIdentity(pointA, pointB))
+        return false;
     auto        posA   = constraints.find(pointA);
     auto        posB   = constraints.begin();
     while (posB != constraints.end()) {
@@ -1631,7 +1666,10 @@ WickCalculator::getDiagrams(mty::Model const                   *model,
     WickCalculator calculator
         = WickCalculator(Graph(fields, vertexIds, ruleMode));
     calculator.setSymmetrizeExternalLegs(symmetrizeExternalLegs);
-    auto diagrams = calculator.getDiagrams(model, options);
+    auto diagrams = [&]() {
+        ScopedRuleIdentities scope(vertexIds);
+        return calculator.getDiagrams(model, options);
+    }();
     for (const auto &d : diagrams)
         d->multiply(factor);
 

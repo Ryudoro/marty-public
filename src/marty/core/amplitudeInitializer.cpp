@@ -20,6 +20,8 @@
 #include "feynruleMomentum.h"
 #include "polarization.h"
 #include "wick.h"
+#include <limits>
+#include <stdexcept>
 
 namespace mty {
 
@@ -184,6 +186,15 @@ Amplitude AmplitudeInitializer::ruledCalculation(
                              witnessVertices,
                              integral_cpy,
                              fieldVertices_cpy);
+        // V283: keep occurrence points/witnesses intact, but provide the
+        // filtered register position as the identity of each interaction.
+        // The high bit distinguishes these IDs from the full-quantum path.
+        constexpr size_t identityTag = size_t(1) << (std::numeric_limits<size_t>::digits - 1);
+        for (size_t j = 0; j < termPos.size(); ++j) {
+            if (termPos[j] >= identityTag - 1)
+                throw std::runtime_error("V283 rule identity overflow");
+            vertexIds.at(vertices[j]) = identityTag | termPos[j];
+        }
         std::vector<FeynruleMomentum> momentumMapping
             = {FeynruleMomentum(localRules, vertices)};
         auto fieldProd = mty::wick_s(csl::prod_s(fieldVertices_cpy, true));
