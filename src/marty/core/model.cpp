@@ -777,6 +777,7 @@ WilsonSet Model::computeSingleWilsonPenguin_4Fermions(
                                  && mty::option::useMassiveSimplifications);
     auto                loopAmplitude
         = computePartialAmplitude(OneLoop, loopInsertions, feynOptions);
+    feynOptions.setLoopOrder(OneLoop, static_cast<int>(loopInsertions.size()));
     feynOptions.applyFilters(loopAmplitude.getDiagrams(), true);
     if (loopAmplitude.empty()) {
         return {};
@@ -793,6 +794,7 @@ WilsonSet Model::computeSingleWilsonPenguin_4Fermions(
             loopAmplitude.getDiagrams()[i].getExpression()
                 = wil[i].getExpression();
     }
+    feynOptions.setLoopOrder(OneLoop, static_cast<int>(kinematics.size()));
     Amplitude connexion
         = connectAmplitudes(treeAmplitude, loopAmplitude, feynOptions);
     auto const &connected = connexion.getKinematics();
@@ -1092,7 +1094,10 @@ Amplitude Model::connectAmplitudes(Amplitude const   &M1,
     replaceMomentumForLink(M1_copy, kinematicLink.pL_replacement);
     replaceMomentumForLink(M2_copy, kinematicLink.pR_replacement);
 
-    Amplitude res(M1.getOptions(), kinematicLink.kinematics);
+    auto connectedOptions = M1.getOptions();
+    connectedOptions.setLoopOrder(
+        options.getLoopOrder(), static_cast<int>(kinematicLink.kinematics.size()));
+    Amplitude res(connectedOptions, kinematicLink.kinematics);
     for (const auto &diag1 : M1_copy.getDiagrams()) {
         for (const auto &diag2 : M2_copy.getDiagrams()) {
             csl::Expr full = connectMediator(

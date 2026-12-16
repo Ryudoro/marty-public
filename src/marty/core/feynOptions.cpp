@@ -42,6 +42,7 @@ FeynOptions &FeynOptions::operator=(FeynOptions const &other)
     bindDefaultDiagramFilters(newDiagramFilters);
     auto newLagrangianFilters = other.lfilters;
     auto newFermionOrder = other.fermionOrder;
+    auto newLoopOrder = std::make_shared<int>(*other.loopOrder);
 
     orderInsertions = other.orderInsertions;
     excludeExternalLegCorrections = other.excludeExternalLegCorrections;
@@ -51,8 +52,7 @@ FeynOptions &FeynOptions::operator=(FeynOptions const &other)
     verboseAmplitude = other.verboseAmplitude;
     partialCalculation = other.partialCalculation;
     feynRuleCalculation = other.feynRuleCalculation;
-    // Preserve the existing shared loop-order contract of partial amplitudes.
-    loopOrder = other.loopOrder;
+    loopOrder = std::move(newLoopOrder);
     expansionOrder = other.expansionOrder;
     topology = other.topology;
     fermionOrder = std::move(newFermionOrder);
