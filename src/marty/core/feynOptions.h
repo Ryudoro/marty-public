@@ -70,6 +70,10 @@ class FeynOptions {
      */
     FeynOptions();
 
+    // Default diagram predicates must be bound to the receiving options.
+    FeynOptions(FeynOptions const &other);
+    FeynOptions &operator=(FeynOptions const &other);
+
     /**
      * @return #feynRuleCalculation
      */
@@ -386,6 +390,7 @@ class FeynOptions {
      * @brief Initializes the default filters.
      */
     void initDefaultFilters();
+    void bindDefaultDiagramFilters(std::vector<DiagramFilter> &filters);
 
     /**
      * @brief Sets the Wilson operator basis #wilsonOperatorBasis.
@@ -473,7 +478,7 @@ class FeynOptions {
      * @brief Taylor expansion order for an amplitude calculation (expansion
      * of the lagrangian exponential).
      */
-    int expansionOrder;
+    int expansionOrder{0};
 
     /**
      * @brief Topology allowed for the calculation. The default is

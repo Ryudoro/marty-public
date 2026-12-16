@@ -26,6 +26,43 @@ FeynOptions::FeynOptions()
     initDefaultFilters();
 }
 
+FeynOptions::FeynOptions(FeynOptions const &other) : FeynOptions()
+{
+    *this = other;
+}
+
+FeynOptions &FeynOptions::operator=(FeynOptions const &other)
+{
+    if (this == &other)
+        return *this;
+
+    // Prepare user callbacks before changing the destination. A throwing copy
+    // must not leave the destination with predicates bound to the source.
+    auto newDiagramFilters = other.dfilters;
+    bindDefaultDiagramFilters(newDiagramFilters);
+    auto newLagrangianFilters = other.lfilters;
+    auto newFermionOrder = other.fermionOrder;
+
+    orderInsertions = other.orderInsertions;
+    excludeExternalLegCorrections = other.excludeExternalLegCorrections;
+    orderExternalFermions = other.orderExternalFermions;
+    simplifyAmplitudes = other.simplifyAmplitudes;
+    discardLowerOrders = other.discardLowerOrders;
+    verboseAmplitude = other.verboseAmplitude;
+    partialCalculation = other.partialCalculation;
+    feynRuleCalculation = other.feynRuleCalculation;
+    // Preserve the existing shared loop-order contract of partial amplitudes.
+    loopOrder = other.loopOrder;
+    expansionOrder = other.expansionOrder;
+    topology = other.topology;
+    fermionOrder = std::move(newFermionOrder);
+    lfilters = std::move(newLagrangianFilters);
+    dfilters = std::move(newDiagramFilters);
+    wilsonOperatorCoefficient = other.wilsonOperatorCoefficient;
+    wilsonOperatorBasis = other.wilsonOperatorBasis;
+    return *this;
+}
+
 void FeynOptions::setLoopOrder(int t_loopOrder, int nExternalLegs)
 {
     *loopOrder     = t_loopOrder;
@@ -140,21 +177,27 @@ void FeynOptions::initDefaultFilters()
                 return false;
         return true;
     });
-    addDiagramFilter([=](FeynmanDiagram const &diagram) {
+    dfilters.resize(2);
+    bindDefaultDiagramFilters(dfilters);
+}
+
+void FeynOptions::bindDefaultDiagramFilters(std::vector<DiagramFilter> &filters)
+{
+    filters[0] = [this](FeynmanDiagram const &diagram) {
         if (diagram.getNLoops() != *loopOrder) {
             if (*loopOrder < diagram.getNLoops())
                 return false;
             return discardLowerOrders;
         }
         return true;
-    });
-    addDiagramFilter([=](FeynmanDiagram const &diagram) {
+    };
+    filters[1] = [this](FeynmanDiagram const &diagram) {
         if (excludeExternalLegCorrections
             && diagram.hasExternalLegCorrections()) {
             return false;
         }
         return true;
-    });
+    };
 }
 
 } // namespace mty
