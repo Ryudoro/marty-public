@@ -122,6 +122,37 @@ static PenguinPatchData getPenguinData(
     return data;
 }
 
+static bool normalizePenguinRational(Wilson &wil, long long &num, long long &den)
+{
+    auto op = wil.op.getOp();
+    if (op->getType() != csl::Type::Prod || op->getNArgs() < 3
+        || wil.op.getFactor() != CSL_1)
+        return false;
+    auto scalar = op->getArgument(0);
+    if (scalar->getType() != csl::Type::IntFraction || !scalar->getCommutable())
+        return false;
+    auto n = scalar->getNum();
+    auto d = scalar->getDenom();
+    if (n == 0 || d <= 0)
+        return false;
+    csl::vector_expr tail;
+    for (int j = 1; j < op->getNArgs(); ++j) {
+        auto t = op->getArgument(j);
+        if (!t->isIndexed() || t->getNArgs() != 0
+            || (t->getType() != csl::Type::TensorElement
+                && t->getType() != csl::Type::TensorFieldElement))
+            return false;
+        tail.push_back(t);
+    }
+    auto normalized = csl::make_shared<csl::IProd>();
+    normalized->setVectorArgument(tail);
+    // Exact multiplication, no floating point conversion and no field permutation.
+    wil.coef.setCoefficient(scalar * wil.coef.getCoefficient());
+    wil.op.setOp(normalized);
+    num = n; den = d;
+    return true;
+}
+
 static void orderOperators(std::vector<Wilson> &wilsons,
                            csl::Tensor const &  p1,
                            csl::Tensor const &  p2)
@@ -132,6 +163,10 @@ static void orderOperators(std::vector<Wilson> &wilsons,
             return csl::IsIndicialTensor(sub) && sub->getParent() == p;
         });
     };
+    for (auto &wil : wilsons) {
+        long long numerator = 1, denominator = 1;
+        normalizePenguinRational(wil, numerator, denominator);
+    }
     std::vector<Wilson> res(6, {CSL_0, CSL_0});
     for (const auto &wil : wilsons) {
         auto const &op    = wil.op.getOp();
