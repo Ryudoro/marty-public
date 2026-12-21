@@ -28,12 +28,12 @@ namespace csl {
 /*************************************************/
 ///////////////////////////////////////////////////
 
-TensorFieldParent::TensorFieldParent() : TensorParent()
+TensorFieldParent::TensorFieldParent() : TensorParent(), spaceField(nullptr)
 {
 }
 
 TensorFieldParent::TensorFieldParent(const string &t_name)
-    : TensorParent(t_name)
+    : TensorParent(t_name), spaceField(nullptr)
 {
 }
 
