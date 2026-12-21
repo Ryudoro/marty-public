@@ -37,8 +37,8 @@ TensorFieldParent::TensorFieldParent(const string &t_name)
 {
 }
 
-TensorFieldParent::TensorFieldParent(const string &t_name, const Space *)
-    : TensorParent(t_name)
+TensorFieldParent::TensorFieldParent(const string &t_name, const Space *t_field)
+    : TensorParent(t_name), spaceField(t_field)
 {
 }
 
