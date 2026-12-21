@@ -203,6 +203,8 @@ void TDerivativeParent::printDefinition(std::ostream &out,
 
 Expr TDerivativeParent::operator()(Index index, const Tensor &point)
 {
+    createFixedIndices(index);
+    checkIndicialAndFieldRequest(index, point.get());
     return tderivativeelement_s(point, self(), index);
 }
 
