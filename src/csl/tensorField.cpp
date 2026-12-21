@@ -188,6 +188,9 @@ void TDerivativeParent::printDefinition(std::ostream &out,
                                         int           indentSize,
                                         bool          header) const
 {
+    CSL_ASSERT_SPEC(spaceField != nullptr,
+                    CSLError::RuntimeError,
+                    "Cannot serialize a tensor derivative without a field space");
     std::string indent(indentSize, ' ');
     std::string regName = csl::Abstract::regularName(name);
     out << indent;
