@@ -1712,7 +1712,9 @@ void fillNewSpaces(vector<vector<const Space *>> &newSpace,
 
 std::vector<Parent> TensorParent::getBrokenParts(const Space *broken) const
 {
-    return brokenParts[broken];
+    if (auto pos = brokenParts.find(broken); pos != brokenParts.end())
+        return pos->second;
+    return {};
 }
 
 std::string getBrokenName(std::string const                   &initName,
