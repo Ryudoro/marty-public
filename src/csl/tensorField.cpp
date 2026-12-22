@@ -825,6 +825,10 @@ IndexStructure TDerivativeElement::getIndexStructure() const
 
 void TDerivativeElement::setIndexStructure(const IndexStructure &t_structure)
 {
+    if (t_structure.size() != getIndexStructure().size())
+        CALL_SMERROR_SPEC(CSLError::IndexError,
+                          std::to_string(t_structure.size()));
+
     if (t_structure.size() > 1) {
         IndexStructure derivativeStruct = IndexStructure();
         derivativeStruct += t_structure[0];
