@@ -411,12 +411,23 @@ void ResetDummyIndices(csl::Expr &expr)
 {
     csl::ForEachNode(expr, [&](csl::Expr &sub) {
         if (csl::IsIndicialTensor(sub)) {
-            sub                  = csl::Copy(sub);
-            IndexStructure index = sub->getIndexStructure();
+            sub = csl::Copy(sub);
+            const bool compositeDerivative
+                = sub->getType() == csl::Type::TDerivativeElement
+                  and (sub->getOperand()->getType() == csl::Type::Sum
+                       or sub->getOperand()->getType() == csl::Type::Prod);
+            // The traversal visits operand nodes separately.
+            IndexStructure index = compositeDerivative
+                                       ? sub->getIndexStructureView()
+                                       : sub->getIndexStructure();
             for (auto &i : index)
                 if (not(i.getType() == cslIndex::Fixed))
                     i.setFree(true);
-            sub->setIndexStructure(index);
+            if (compositeDerivative)
+                static_cast<TensorElement *>(sub.get())
+                    ->TensorElement::setIndexStructure(index);
+            else
+                sub->setIndexStructure(index);
             csl::Refresh(sub);
         }
     });
