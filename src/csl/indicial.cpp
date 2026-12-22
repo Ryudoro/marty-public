@@ -2426,6 +2426,19 @@ bool TensorElement::checkIndexStructure(const vector<Index> &t_indices) const
 
 void TensorElement::selfCheckIndexStructure()
 {
+    // Validate free-index multiplicity before the pairwise contraction.
+    for (size_t i = 0; i != index.size(); ++i) {
+        if (!index[i].getFree())
+            continue;
+        size_t multiplicity = 1;
+        for (size_t j = i + 1; j != index.size(); ++j)
+            if (index[j].getFree() && index[i] == index[j]
+                && ++multiplicity > 2)
+                CALL_SMERROR_SPEC(
+                    CSLError::IndexError,
+                    "An index cannot occur more than twice as a free index in a tensor.");
+    }
+
     for (size_t i = 0; i != index.size(); ++i)
         for (size_t j = i + 1; j != index.size(); ++j)
             if (index[i].testContraction(index[j])) {
