@@ -835,8 +835,8 @@ void TDerivativeElement::setIndexStructure(const IndexStructure &t_structure)
         IndexStructure operandStruct = IndexStructure();
         for (size_t i = 1; i != t_structure.size(); ++i)
             operandStruct += t_structure[i];
-        TensorElement::setIndexStructure(derivativeStruct);
         operand->setIndexStructure(operandStruct);
+        TensorElement::setIndexStructure(derivativeStruct);
     }
     else
         TensorElement::setIndexStructure(t_structure);
