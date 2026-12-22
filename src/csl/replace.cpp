@@ -415,7 +415,13 @@ void ResetDummyIndices(csl::Expr &expr)
             const bool compositeDerivative
                 = sub->getType() == csl::Type::TDerivativeElement
                   and (sub->getOperand()->getType() == csl::Type::Sum
-                       or sub->getOperand()->getType() == csl::Type::Prod);
+                       or sub->getOperand()->getType() == csl::Type::Prod
+                       or (sub->getOperand()->getType()
+                               == csl::Type::TDerivativeElement
+                           and (sub->getOperand()->getOperand()->getType()
+                                    == csl::Type::Sum
+                                or sub->getOperand()->getOperand()->getType()
+                                       == csl::Type::Prod)));
             // The traversal visits operand nodes separately.
             IndexStructure index = compositeDerivative
                                        ? sub->getIndexStructureView()
