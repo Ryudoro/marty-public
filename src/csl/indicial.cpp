@@ -3100,7 +3100,7 @@ optional<Expr> ISum::replaceIndex(const Index &indexToReplace,
     for (auto const &arg : argument) {
         optional<Expr> opt
             = arg->replaceIndex(indexToReplace, newIndices, refresh);
-        newArg[i++] = opt.value_or(CSL_0);
+        newArg[i++] = opt.value_or(arg);
         if (opt) {
             contraction = true;
         }
@@ -3121,7 +3121,7 @@ optional<Expr> ISum::replaceIndices(std::vector<csl::Index> const &oldIndices,
     for (auto const &arg : argument) {
         optional<Expr> opt
             = arg->replaceIndices(oldIndices, newIndices, refresh, flipped);
-        newArg[i++] = opt.value_or(CSL_0);
+        newArg[i++] = opt.value_or(arg);
         if (opt) {
             contraction = true;
         }
