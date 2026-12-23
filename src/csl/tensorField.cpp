@@ -835,7 +835,30 @@ void TDerivativeElement::setIndexStructure(const IndexStructure &t_structure)
         IndexStructure operandStruct = IndexStructure();
         for (size_t i = 1; i != t_structure.size(); ++i)
             operandStruct += t_structure[i];
-        operand->setIndexStructure(operandStruct);
+        // A composite has no full index setter. Leave it untouched when the
+        // requested operand structure is strictly identical, including signs.
+        bool unchangedComposite
+            = operand->getType() == csl::Type::Sum
+              or operand->getType() == csl::Type::Prod;
+        if (unchangedComposite) {
+            const auto current = operand->getIndexStructure();
+            unchangedComposite = current.size() == operandStruct.size();
+            for (size_t i = 0; unchangedComposite and i < current.size(); ++i) {
+                const auto &a = current[i];
+                const auto &b = operandStruct[i];
+                unchangedComposite
+                    = a.getType() == b.getType()
+                      and a.getSpace() == b.getSpace()
+                      and a.getSign() == b.getSign()
+                      and a.getFree() == b.getFree()
+                      and a.getID() == b.getID()
+                      and (a.getType() == cslIndex::Fixed
+                               ? a.getValue() == b.getValue()
+                               : a.getName() == b.getName());
+            }
+        }
+        if (not unchangedComposite)
+            operand->setIndexStructure(operandStruct);
         TensorElement::setIndexStructure(derivativeStruct);
     }
     else
