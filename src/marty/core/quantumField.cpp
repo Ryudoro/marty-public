@@ -903,6 +903,7 @@ void QuantumFieldParent::setBrokenParts(const Space            *broken,
     brokenParts[broken] = vector<Parent>(parts.size());
     for (size_t i = 0; i != parts.size(); ++i)
         brokenParts[broken][i] = parts[i];
+    generatedFieldParts.erase(broken);
 }
 
 std::vector<csl::Parent>

@@ -262,6 +262,19 @@ class TensorParent : public AbstractParent {
 
     mutable std::map<const csl::Space *, std::vector<csl::Parent>> brokenParts;
 
+    // Weak identities distinguish computed field decompositions from
+    // associations installed by a caller, without extending child lifetimes.
+    struct GeneratedFieldParts {
+        std::vector<std::weak_ptr<csl::AbstractParent>> identities;
+        std::vector<const csl::Space *> spaces;
+        std::vector<size_t> pieces;
+    };
+    mutable std::map<const csl::Space *, GeneratedFieldParts>
+        generatedFieldParts;
+
+    bool isGeneratedFieldParts(const csl::Space *broken,
+                               const std::vector<csl::Parent> &parts) const;
+
     /*! \brief Boolean that is \b True iif an explicit tensor is given.
      */
     bool valued;

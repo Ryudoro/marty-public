@@ -1403,6 +1403,17 @@ void TensorParent::setTensor(const Expr &t_tensor)
         t_tensor->print();
         CALL_SMERROR(CSLError::RuntimeError);
     }
+    // A fully shaped tensor retains all named axes, including singletons.
+    // Keep the legacy compressed-shape validation for other representations.
+    const auto shape = t_tensor->getShape();
+    bool exactShape = shape.size() == space.size();
+    for (size_t axis = 0; exactShape && axis < shape.size(); ++axis)
+        exactShape = shape[axis] == space[axis]->getDim();
+    if (exactShape) {
+        valued = true;
+        tensor = t_tensor;
+        return;
+    }
     size_t i = 0;
     for (const auto &dim : t_tensor->getShape()) {
         if (dim <= 1)
@@ -1710,9 +1721,39 @@ void fillNewSpaces(vector<vector<const Space *>> &newSpace,
     fillNewSpaces(newSpace, ++posBroken, endPosBroken, fillingSpace);
 }
 
+bool TensorParent::isGeneratedFieldParts(
+    const Space *broken, const vector<Parent> &parts) const
+{
+    auto pos = generatedFieldParts.find(broken);
+    if (pos == generatedFieldParts.end() || pos->second.identities.size() != parts.size())
+        return false;
+    for (size_t i = 0; i != parts.size(); ++i) {
+        const auto &origin = pos->second.identities[i];
+        if (origin.owner_before(parts[i]) || parts[i].owner_before(origin)
+            || origin.lock().get() != parts[i].get())
+            return false;
+    }
+    return true;
+}
+
+// Broken field parents are mutable and may be shared by several caches.
+// A cached field child must still accept the original field's point.
+static bool fieldPartsCoherent(const TensorParent &parent,
+                               const vector<Parent> &parts)
+{
+    if (parent.getPrimaryType() != cslParent::Field)
+        return true;
+    for (const auto &part : parts)
+        if (part && part->getFieldSpace() != parent.getFieldSpace())
+            return false;
+    return true;
+}
+
 std::vector<Parent> TensorParent::getBrokenParts(const Space *broken) const
 {
-    if (auto pos = brokenParts.find(broken); pos != brokenParts.end())
+    if (auto pos = brokenParts.find(broken); pos != brokenParts.end()
+        && (!isGeneratedFieldParts(broken, pos->second)
+            || fieldPartsCoherent(*this, pos->second)))
         return pos->second;
     return {};
 }
@@ -1738,16 +1779,91 @@ std::string getBrokenName(std::string const                   &initName,
     return name;
 }
 
+// A singleton selection is intentionally squeezed by getSubVectorial.
+// For a named Field space it is nevertheless a real tensor axis.
+static Expr restoreFieldSingletonAxes(const Expr &slice,
+                                      const vector<const Space *> &target)
+{
+    vector<int> dstShape;
+    for (const auto *sp : target)
+        dstShape.push_back(sp->getDim());
+    if (target.empty() || slice->getDim() >= static_cast<int>(dstShape.size()))
+        return slice;
+    const auto srcShape = slice->getDim() == 0 ? vector<int>{} : slice->getShape();
+    if (srcShape.size() != static_cast<size_t>(slice->getDim()))
+        return slice;
+    vector<size_t> axes;
+    size_t fromAxis = 0;
+    for (size_t axis = 0; axis < dstShape.size(); ++axis) {
+        if (dstShape[axis] <= 0)
+            return slice;
+        if (fromAxis < srcShape.size() && srcShape[fromAxis] == dstShape[axis]) {
+            axes.push_back(axis);
+            ++fromAxis;
+        }
+        else if (dstShape[axis] != 1)
+            return slice;
+    }
+    if (fromAxis != srcShape.size())
+        return slice;
+    Expr expanded = vectorialtensor_s(dstShape);
+    vector<int> to(dstShape.size(), 0), from(srcShape.size(), 0);
+    for (;;) {
+        for (size_t k = 0; k < axes.size(); ++k)
+            from[k] = to[axes[k]];
+        expanded->setArgument(from.empty() ? slice : slice->getArgument(from), to);
+        size_t axis = to.size();
+        while (axis > 0 && ++to[axis - 1] == dstShape[axis - 1]) {
+            to[axis - 1] = 0;
+            --axis;
+        }
+        if (axis == 0)
+            break;
+    }
+    return expanded;
+}
+
 vector<Parent> TensorParent::breakSpace(const Space                 *broken,
                                         const vector<const Space *> &newSpaces,
                                         const vector<size_t> &pieces) const
 {
-    if (auto pos = brokenParts.find(broken); pos != brokenParts.end())
+    auto pos = brokenParts.find(broken);
+    if (pos != brokenParts.end() && !isGeneratedFieldParts(broken, pos->second))
         return pos->second;
 
+    // Validate generated Field requests before reuse or cache mutation.
     if (std::accumulate(pieces.begin(), pieces.end(), 0) != broken->getDim())
         CALL_SMERROR(CSLError::RuntimeError);
 
+    vector<Parent> reusableParts;
+    if (pos != brokenParts.end()) {
+        const auto &origin = generatedFieldParts.at(broken);
+        if (origin.spaces == newSpaces && origin.pieces == pieces) {
+            if (fieldPartsCoherent(*this, pos->second))
+                return pos->second;
+            // The same decomposition can retain all coherent siblings.
+            // Keep the old entry intact until regeneration succeeds.
+            reusableParts = pos->second;
+        }
+        // A different decomposition builds fresh parts before replacing the
+        // previous entry, which remains usable if generation fails.
+    }
+
+    // Limit rank restoration to full-shape valued Fields and valid partitions.
+    // In particular, a null replacement removes its singleton slot.
+    bool restoreSingletons = valued && getPrimaryType() == cslParent::Field
+        && newSpaces.size() == pieces.size()
+        && tensor->getDim() == static_cast<int>(space.size());
+    if (restoreSingletons) {
+        const auto shape = tensor->getShape();
+        restoreSingletons = shape.size() == space.size();
+        for (size_t axis = 0; restoreSingletons && axis < space.size(); ++axis)
+            restoreSingletons = space[axis] && shape[axis] == space[axis]->getDim();
+        for (size_t part = 0; restoreSingletons && part < pieces.size(); ++part)
+            restoreSingletons = pieces[part] > 0
+                && (newSpaces[part] ? pieces[part] == static_cast<size_t>(newSpaces[part]->getDim())
+                                    : pieces[part] == 1);
+    }
     vector<Parent>              res;
     vector<size_t>              posBroken;
     vector<vector<vector<int>>> keptIndices;
@@ -1764,7 +1880,31 @@ vector<Parent> TensorParent::breakSpace(const Space                 *broken,
     size_t                        i = 0;
     vector<vector<const Space *>> spaceNewParents
         = fillNewSpaces(space, posBroken.begin(), posBroken.end(), newSpaces);
+    if (!reusableParts.empty()) {
+        bool compatible = reusableParts.size() == spaceNewParents.size();
+        for (size_t slot = 0; compatible && slot != reusableParts.size(); ++slot) {
+            if (reusableParts[slot]) {
+                auto child = std::dynamic_pointer_cast<TensorFieldParent>(
+                    reusableParts[slot]);
+                compatible = child && child->getSpace() == spaceNewParents[slot];
+            }
+        }
+        if (!compatible) {
+            reusableParts.clear();
+            brokenParts.erase(broken);
+            generatedFieldParts.erase(broken);
+        }
+    }
     for (const auto &updatedSpace : spaceNewParents) {
+        const auto slot = res.size();
+        if (slot < reusableParts.size()
+            && (!reusableParts[slot]
+                || reusableParts[slot]->getFieldSpace() == getFieldSpace())) {
+            res.push_back(reusableParts[slot]);
+            if (valued)
+                ++i;
+            continue;
+        }
         if (getType() == cslParent::Delta and updatedSpace.size() == 2
             and updatedSpace[0] == updatedSpace[1]) {
             res.push_back(updatedSpace[0]->getDelta());
@@ -1790,6 +1930,8 @@ vector<Parent> TensorParent::breakSpace(const Space                 *broken,
             res.back()->setSymmetry(Symmetry());
         if (valued) {
             Expr brokenTensor = tensor->getSubVectorial(keptIndices[i++]);
+            if (restoreSingletons)
+                brokenTensor = restoreFieldSingletonAxes(brokenTensor, updatedSpace);
             if (brokenTensor == vectorialtensor_s(brokenTensor->getShape()))
                 res.back() = nullptr;
             else
@@ -1797,6 +1939,13 @@ vector<Parent> TensorParent::breakSpace(const Space                 *broken,
         }
     }
     brokenParts[broken] = res;
+    if (getPrimaryType() == cslParent::Field)
+        generatedFieldParts[broken] = {
+            vector<weak_ptr<AbstractParent>>(res.begin(), res.end()),
+            newSpaces,
+            pieces};
+    else
+        generatedFieldParts.erase(broken);
 
     return res;
 }
