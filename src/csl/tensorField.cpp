@@ -96,6 +96,8 @@ const Space *TensorFieldParent::getFieldSpace() const
 
 void TensorFieldParent::setFieldSpace(const Space *t_space)
 {
+    if (spaceField != t_space)
+        brokenParts.clear();
     spaceField = t_space;
 }
 
