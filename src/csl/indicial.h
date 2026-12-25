@@ -1056,6 +1056,9 @@ class ISum : public Sum {
     std::optional<Expr> getHermitianConjugate(
         const std::vector<const Space *> &spaces) const override;
 
+    void replaceIndexInPlace(const Index &oldIndex,
+                             const Index &newIndex) override;
+
     std::optional<Expr> replaceIndex(const Index &indexToReplace,
                                      const Index &newIndex,
                                      bool refresh = true) const override;
@@ -1146,6 +1149,9 @@ class IProd : public Prod {
 
     std::optional<Expr> getTransposed(const std::vector<const Space *> &spaces,
                                       bool applyProp = true) const override;
+
+    void replaceIndexInPlace(const Index &oldIndex,
+                             const Index &newIndex) override;
 
     std::optional<Expr> replaceIndex(const Index &indexToReplace,
                                      const Index &newIndex,

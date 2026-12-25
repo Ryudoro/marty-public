@@ -3246,6 +3246,15 @@ optional<Expr> ISum::getTransposed(const vector<const Space *> &space,
     return nullopt;
 }
 
+void ISum::replaceIndexInPlace(const Index &oldIndex,
+                                const Index &newIndex)
+{
+    // Snapshot the keys in case they refer to a child index being mutated.
+    const Index from = oldIndex, to = newIndex;
+    for (const auto &arg : argument)
+        arg->replaceIndexInPlace(from, to);
+}
+
 optional<Expr> ISum::replaceIndex(const Index &indexToReplace,
                                   const Index &newIndices,
                                   bool         refresh) const
@@ -4011,6 +4020,15 @@ bool IProd::compareDenominatorSeparately(Expr_info other) const
     const auto otherDenominator = IProd(denom, true);
 
     return (numerator == &otherNumerator and denominator == &otherDenominator);
+}
+
+void IProd::replaceIndexInPlace(const Index &oldIndex,
+                                const Index &newIndex)
+{
+    // Snapshot the keys in case they refer to a child index being mutated.
+    const Index from = oldIndex, to = newIndex;
+    for (const auto &arg : argument)
+        arg->replaceIndexInPlace(from, to);
 }
 
 optional<Expr> IProd::replaceIndex(const Index &indexToReplace,
