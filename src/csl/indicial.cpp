@@ -2840,7 +2840,15 @@ Expr TensorElement::applyPermutation(const Permutation &permutation) const
         for (int i = 0; i != nIndices; ++i)
             newIndex[i] = index[permutation[i]];
         Expr res = copy();
-        res->setIndexStructure(newIndex);
+        // A derivative exposes its operand indices, but this operation
+        // permutes only the local slots of the copied tensor element.
+        if (res->getType() == csl::Type::TDerivativeElement
+            && newIndex.size() == 1
+            && res->getIndexStructure().size() > 1)
+            static_cast<TensorElement *>(res.get())
+                ->TensorElement::setIndexStructure(newIndex);
+        else
+            res->setIndexStructure(newIndex);
         return res;
     }
 
