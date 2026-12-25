@@ -2899,7 +2899,15 @@ csl::vector_expr TensorElement::getPermutations(bool optimize) const
         }
         auto factor
             = ((parent->getFullyAntiSymmetric() && sign) ? CSL_M_1 : CSL_1);
-        res[0]->setIndexStructure(copy_index);
+        // A derivative exposes its operand indices, but this operation
+        // permutes only the local slots of the copied tensor element.
+        if (res[0]->getType() == csl::Type::TDerivativeElement
+            && copy_index.size() == 1
+            && res[0]->getIndexStructure().size() > 1)
+            static_cast<TensorElement *>(res[0].get())
+                ->TensorElement::setIndexStructure(copy_index);
+        else
+            res[0]->setIndexStructure(copy_index);
         if (factor != CSL_1)
             res[0] *= factor;
         return res;
