@@ -2652,10 +2652,16 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
     unique_Expr other = copy_unique();
     // Replace only this tensor's copied slots; derived classes replace
     // their operands separately in their functional replacement methods.
-    auto replaceLocal = [&other](Index const &oldIndex, Index const &newIndex) {
-        for (auto &ind : other->getIndexStructureView())
-            if (ind.exactMatch(oldIndex)) {
-                ind = newIndex;
+    // Match against the copied slots before any replacement, not new values.
+    const auto original = other->getIndexStructureView();
+    std::vector<bool> replaced(original.size(), false);
+    auto replaceLocal = [&other, &original, &replaced](
+                            Index const &oldIndex, Index const &newIndex) {
+        auto &slots = other->getIndexStructureView();
+        for (size_t j = 0; j < original.size(); ++j)
+            if (!replaced[j] && original[j].exactMatch(oldIndex)) {
+                slots[j] = newIndex;
+                replaced[j] = true;
                 return;
             }
     };
