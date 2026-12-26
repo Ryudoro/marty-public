@@ -2654,12 +2654,58 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
     // their operands separately in their functional replacement methods.
     // Match against the copied slots before any replacement, not new values.
     const auto original = other->getIndexStructureView();
+    // A complete, explicit alpha-renaming of a local signed dummy pair
+    // must keep its two variances, even with permissive index matching.
+    // Leave single rules, collisions and all other replacements unchanged.
+    auto sameLabel = [](Index const &a, Index const &b) {
+        return a.getType() != cslIndex::Fixed
+               && b.getType() != cslIndex::Fixed
+               && a.getSpace() == b.getSpace() && a.getID() == b.getID()
+               && a.getName() == b.getName();
+    };
+    auto signedPair = [&sameLabel](std::vector<Index> const &pair) {
+        return pair.size() == 2 && pair[0].getType() == cslIndex::Dummy
+               && pair[1].getType() == cslIndex::Dummy
+               && pair[0].getSpace() && pair[0].getSpace()->getSignedIndex()
+               && sameLabel(pair[0], pair[1])
+               && pair[0].getSign() != pair[1].getSign();
+    };
+    auto localPair = [&](auto const &slots) {
+        size_t positive = 0, negative = 0;
+        for (auto const &slot : slots) {
+            if (sameLabel(slot, newIndices[0]))
+                return false;
+            if (sameLabel(slot, oldIndices[0])) {
+                if (slot.getType() != cslIndex::Dummy)
+                    return false;
+                if (slot.getSign())
+                    ++positive;
+                else
+                    ++negative;
+            }
+        }
+        return positive == 1 && negative == 1;
+    };
+    const bool preservePair
+        = csl::option::permissiveCovariantIndices && !flipped
+          && (getType() == csl::Type::TensorElement
+              || getType() == csl::Type::TensorFieldElement)
+          && signedPair(oldIndices) && signedPair(newIndices)
+          && oldIndices[0].getSpace() == newIndices[0].getSpace()
+          && !sameLabel(oldIndices[0], newIndices[0])
+          && oldIndices[0].getSign() == newIndices[0].getSign()
+          && oldIndices[1].getSign() == newIndices[1].getSign()
+          && localPair(index) && localPair(original);
+    auto matches = [preservePair](Index const &slot, Index const &key) {
+        return slot.exactMatch(key)
+               && (!preservePair || slot.getSign() == key.getSign());
+    };
     std::vector<bool> replaced(original.size(), false);
-    auto replaceLocal = [&other, &original, &replaced](
+    auto replaceLocal = [&other, &original, &replaced, &matches](
                             Index const &oldIndex, Index const &newIndex) {
         auto &slots = other->getIndexStructureView();
         for (size_t j = 0; j < original.size(); ++j)
-            if (!replaced[j] && original[j].exactMatch(oldIndex)) {
+            if (!replaced[j] && matches(original[j], oldIndex)) {
                 slots[j] = newIndex;
                 replaced[j] = true;
                 return;
@@ -2668,7 +2714,7 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
     for (size_t i = 0; i != oldIndices.size(); ++i)
         if (!oldIndices[i].exactMatch(newIndices[i]))
             for (const auto &ind : index)
-                if (ind.exactMatch(oldIndices[i])) {
+                if (matches(ind, oldIndices[i])) {
                     found = true;
                     replaceLocal(oldIndices[i], newIndices[i]);
                 }
