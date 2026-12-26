@@ -2832,7 +2832,7 @@ bool TensorElement::hasChainContractionProperty() const
 Expr TensorElement::applyPermutation(const Permutation &permutation) const
 {
     const int nIndices = index.size();
-    if (nIndices < (int) permutation.size())
+    if (index.size() != permutation.size())
         CALL_SMERROR_SPEC(CSLError::IndexError,
                           std::to_string(permutation.size()));
     else {
