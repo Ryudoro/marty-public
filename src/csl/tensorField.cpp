@@ -1045,12 +1045,13 @@ TDerivativeElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
                                    bool                           refresh,
                                    bool flipped) const
 {
+    // Assemble the derivative and its operand before applying any refresh.
     optional<Expr> optITensor = TensorElement::replaceIndices(
-        oldIndices, newIndices, refresh, flipped);
+        oldIndices, newIndices, false, flipped);
     optional<Expr> optOperand;
     if (operand->isIndexed())
         optOperand = operand->replaceIndices(
-            oldIndices, newIndices, refresh, flipped);
+            oldIndices, newIndices, false, flipped);
     if (optITensor) {
         Expr res = optITensor.value();
         if (optOperand)
