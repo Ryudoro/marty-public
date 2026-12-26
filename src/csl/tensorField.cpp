@@ -833,10 +833,10 @@ void TDerivativeElement::setIndexStructure(const IndexStructure &t_structure)
         CALL_SMERROR_SPEC(CSLError::IndexError,
                           std::to_string(t_structure.size()));
 
-    // Preflight a single fresh free-field label change in a nested derivative.
-    // In a sum the label belongs to every term; in a product it belongs to
-    // exactly one factor. Keep the existing graph and dispatch for other cases.
-    const auto renameNestedField = [&]() {
+    // Prepare simultaneous local index updates for a nested derivative over
+    // a sum or product of fields. A sum shares its visible labels across
+    // terms; a product exposes the labels of its factors in order.
+    const auto setNestedFreeStructure = [&]() {
         const auto current = getIndexStructure();
         const auto labelEqual = [](const Index &a, const Index &b) {
             return a.getSpace() == b.getSpace()
@@ -853,7 +853,7 @@ void TDerivativeElement::setIndexStructure(const IndexStructure &t_structure)
         if ((current.size() != 3 and current.size() != 4)
             or index.size() != 1 or not exact(index[0], current[0]))
             return false;
-        size_t changed = current.size();
+        bool fieldChanged = false;
         for (size_t i = 0; i < current.size(); ++i) {
             const auto &a = current[i];
             const auto &b = t_structure[i];
@@ -864,15 +864,9 @@ void TDerivativeElement::setIndexStructure(const IndexStructure &t_structure)
             for (size_t j = 0; j < i; ++j)
                 if (labelEqual(a, current[j]) or labelEqual(b, t_structure[j]))
                     return false;
-            if (not exact(a, b)) {
-                if (changed != current.size())
-                    return false;
-                changed = i;
-            }
+            if (i >= 2 and not exact(a, b))
+                fieldChanged = true;
         }
-        // Derivative labels and the other operand labels are unchanged.
-        if (changed < 2 or changed == current.size())
-            return false;
         const auto derivativeAt = [&](const Expr &d, const Index &i) {
             if (not d or d->getType() != csl::Type::TDerivativeElement)
                 return false;
@@ -893,11 +887,36 @@ void TDerivativeElement::setIndexStructure(const IndexStructure &t_structure)
         const auto &args = composite->getVectorArgument();
         if (args.size() != 2)
             return false;
-        std::vector<Expr> leaves;
+        const bool innerChanged = not exact(current[1], t_structure[1]);
+        // Preserve the usual derivative-only path unless a distributed
+        // inner index or a field index requires composite propagation.
+        if (not fieldChanged and (raw or not innerChanged))
+            return false;
+        std::vector<Expr> targets;
+        std::vector<IndexStructure> replacements;
+        const auto prepare = [&](const Expr &node, size_t slot) {
+            if (exact(current[slot], t_structure[slot]))
+                return true;
+            if (not node->getParent_info()
+                or node->getParent_info()->getType() == cslParent::Metric
+                or node->getParent_info()->getType() == cslParent::Delta)
+                return false;
+            for (const auto &previous : targets)
+                if (previous.get() == node.get())
+                    return false;
+            IndexStructure local;
+            local += t_structure[slot];
+            targets.push_back(node);
+            replacements.push_back(local);
+            return true;
+        };
+        if (raw and not prepare(operand, 1))
+            return false;
         for (size_t i = 0; i < args.size(); ++i) {
             Expr leaf = args[i];
             if (not raw) {
-                if (not derivativeAt(leaf, current[1]))
+                if (not derivativeAt(leaf, current[1])
+                    or not prepare(leaf, 1))
                     return false;
                 leaf = leaf->getOperand();
             }
@@ -909,24 +928,27 @@ void TDerivativeElement::setIndexStructure(const IndexStructure &t_structure)
             const auto slot = sum ? 2u : 2u + i;
             if (local.size() != 1 or not exact(local[0], current[slot]))
                 return false;
-            if (slot == changed) {
-                for (const auto &previous : leaves)
-                    if (previous.get() == leaf.get())
-                        return false;
-                leaves.push_back(leaf);
-            }
+            if (not prepare(leaf, slot))
+                return false;
         }
-        if (leaves.size() != (sum ? 2u : 1u))
+        const bool outerChanged = not exact(current[0], t_structure[0]);
+        if (outerChanged
+            and (not getParent_info()
+                 or getParent_info()->getType() == cslParent::Metric
+                 or getParent_info()->getType() == cslParent::Delta))
             return false;
-        // Every target and index has been checked before any field is changed.
-        IndexStructure replacement;
-        replacement += t_structure[changed];
-        for (const auto &leaf : leaves)
-            static_cast<TensorElement *>(leaf.get())
-                ->TensorElement::setIndexStructure(replacement);
+        IndexStructure outerReplacement;
+        outerReplacement += t_structure[0];
+        // All replacements are snapshotted before modifying any object.
+        // This also avoids sequential renaming collisions during a swap.
+        for (size_t i = 0; i < targets.size(); ++i)
+            static_cast<TensorElement *>(targets[i].get())
+                ->TensorElement::setIndexStructure(replacements[i]);
+        if (outerChanged)
+            TensorElement::setIndexStructure(outerReplacement);
         return true;
     };
-    if (renameNestedField())
+    if (setNestedFreeStructure())
         return;
 
     if (t_structure.size() > 1) {
