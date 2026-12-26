@@ -2836,6 +2836,10 @@ Expr TensorElement::applyPermutation(const Permutation &permutation) const
         CALL_SMERROR_SPEC(CSLError::IndexError,
                           std::to_string(permutation.size()));
     else {
+        for (int slot : permutation) {
+            if (slot < 0 || slot >= nIndices)
+                CALL_SMERROR_SPEC(CSLError::IndexError, std::to_string(slot));
+        }
         IndexStructure newIndex(nIndices);
         for (int i = 0; i != nIndices; ++i)
             newIndex[i] = index[permutation[i]];
