@@ -18,6 +18,8 @@
 #include "algo.h"
 #include "error.h"
 #include "indicial.h"
+#include "options.h"
+#include "space.h"
 #include "interface.h"
 #include "support.h"
 #include "utils.h"
@@ -186,6 +188,37 @@ csl::Expr Replaced(csl::Expr const               &expr,
                    std::vector<csl::Index> const &to,
                    bool                           refresh)
 {
+    // A literal identity must not pass through intermediate dummy indices:
+    // permissive matching would then overwrite both variances of the pair.
+    if (csl::option::permissiveCovariantIndices && from.size() == 1
+        && to.size() == 1 && expr
+        && (expr->getType() == csl::Type::TensorElement
+            || expr->getType() == csl::Type::TensorFieldElement)
+        && from[0].getType() == cslIndex::Dummy
+        && to[0].getType() == cslIndex::Dummy
+        && from[0].getSpace() && from[0].getSpace()->getSignedIndex()
+        && from[0].exactMatch(to[0])
+        && from[0].getSign() == to[0].getSign()) {
+        size_t positive = 0, negative = 0;
+        bool isolated = true;
+        for (const auto &slot : expr->getIndexStructureView()) {
+            if (slot.getType() == cslIndex::Fixed
+                || slot.getSpace() != from[0].getSpace()
+                || slot.getID() != from[0].getID()
+                || slot.getName() != from[0].getName())
+                continue;
+            if (slot.getType() != cslIndex::Dummy) {
+                isolated = false;
+                break;
+            }
+            if (slot.getSign())
+                ++positive;
+            else
+                ++negative;
+        }
+        if (isolated && positive == 1 && negative == 1)
+            return expr;
+    }
     bool commonIndex
         = std::any_of(begin(from), end(from), [&to](csl::Index const &i) {
               return i.getType() != cslIndex::Fixed
