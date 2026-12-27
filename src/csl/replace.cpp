@@ -188,8 +188,9 @@ csl::Expr Replaced(csl::Expr const               &expr,
                    std::vector<csl::Index> const &to,
                    bool                           refresh)
 {
-    // A literal identity must not pass through intermediate dummy indices:
-    // permissive matching would then overwrite both variances of the pair.
+    // A local signed dummy pair must retain opposite variances when a
+    // singleton public request targets the same label. Literal identity
+    // needs no intermediate; the return hop uses the scalar rename route.
     if (csl::option::permissiveCovariantIndices && from.size() == 1
         && to.size() == 1 && expr
         && (expr->getType() == csl::Type::TensorElement
@@ -197,8 +198,7 @@ csl::Expr Replaced(csl::Expr const               &expr,
         && from[0].getType() == cslIndex::Dummy
         && to[0].getType() == cslIndex::Dummy
         && from[0].getSpace() && from[0].getSpace()->getSignedIndex()
-        && from[0].exactMatch(to[0])
-        && from[0].getSign() == to[0].getSign()) {
+        && from[0].exactMatch(to[0])) {
         size_t positive = 0, negative = 0;
         bool isolated = true;
         for (const auto &slot : expr->getIndexStructureView()) {
@@ -216,8 +216,14 @@ csl::Expr Replaced(csl::Expr const               &expr,
             else
                 ++negative;
         }
-        if (isolated && positive == 1 && negative == 1)
-            return expr;
+        if (isolated && positive == 1 && negative == 1) {
+            if (from[0].getSign() == to[0].getSign())
+                return expr;
+            const auto intermediate = from[0].rename();
+            return csl::Replaced(
+                csl::Replaced(expr, from, std::vector<Index>{intermediate}, refresh),
+                intermediate, to[0], refresh);
+        }
     }
     bool commonIndex
         = std::any_of(begin(from), end(from), [&to](csl::Index const &i) {
