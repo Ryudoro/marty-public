@@ -2656,7 +2656,7 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
     const auto original = other->getIndexStructureView();
     // A complete, explicit alpha-renaming of a local signed dummy pair
     // must keep its two variances, even with permissive index matching.
-    // Leave single rules, collisions and all other replacements unchanged.
+    // Leave other pair replacements, including collisions, unchanged.
     auto sameLabel = [](Index const &a, Index const &b) {
         return a.getType() != cslIndex::Fixed
                && b.getType() != cslIndex::Fixed
@@ -2696,17 +2696,34 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
           && oldIndices[0].getSign() == newIndices[0].getSign()
           && oldIndices[1].getSign() == newIndices[1].getSign()
           && localPair(index) && localPair(original);
+    // A single fresh label with unchanged variance also renames the
+    // isolated dummy pair. Transport the variance of each original slot.
+    const bool preserveSingleton
+        = csl::option::permissiveCovariantIndices && !flipped
+          && (getType() == csl::Type::TensorElement
+              || getType() == csl::Type::TensorFieldElement)
+          && oldIndices.size() == 1 && newIndices.size() == 1
+          && oldIndices[0].getType() == cslIndex::Dummy
+          && newIndices[0].getType() == cslIndex::Dummy
+          && oldIndices[0].getSpace()
+          && oldIndices[0].getSpace()->getSignedIndex()
+          && oldIndices[0].getSpace() == newIndices[0].getSpace()
+          && !sameLabel(oldIndices[0], newIndices[0])
+          && oldIndices[0].getSign() == newIndices[0].getSign()
+          && localPair(index) && localPair(original);
     auto matches = [preservePair](Index const &slot, Index const &key) {
         return slot.exactMatch(key)
                && (!preservePair || slot.getSign() == key.getSign());
     };
     std::vector<bool> replaced(original.size(), false);
-    auto replaceLocal = [&other, &original, &replaced, &matches](
+    auto replaceLocal = [&other, &original, &replaced, &matches, preserveSingleton](
                             Index const &oldIndex, Index const &newIndex) {
         auto &slots = other->getIndexStructureView();
         for (size_t j = 0; j < original.size(); ++j)
             if (!replaced[j] && matches(original[j], oldIndex)) {
                 slots[j] = newIndex;
+                if (preserveSingleton)
+                    slots[j].setSign(original[j].getSign());
                 replaced[j] = true;
                 return;
             }
