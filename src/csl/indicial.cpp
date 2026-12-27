@@ -2628,10 +2628,58 @@ optional<Expr> TensorElement::replaceIndex(const Index &indexToReplace,
         return nullopt;
     bool        found = false;
     unique_Expr other = copy_unique();
+    // Renaming an isolated signed dummy pair to a fresh label with the
+    // same variance must preserve the variance of each original slot.
+    auto sameLabel = [](Index const &a, Index const &b) {
+        return a.getType() != cslIndex::Fixed
+               && b.getType() != cslIndex::Fixed
+               && a.getSpace() == b.getSpace() && a.getID() == b.getID()
+               && a.getName() == b.getName();
+    };
+    auto isolatedPair = [&]() {
+        auto const &copied = other->getIndexStructureView();
+        if (copied.size() != index.size())
+            return false;
+        size_t positive = 0, negative = 0;
+        for (size_t i = 0; i != index.size(); ++i) {
+            auto const &slot = index[i];
+            auto const &copy = copied[i];
+            if (sameLabel(slot, newIndex) || sameLabel(copy, newIndex))
+                return false;
+            const bool match = sameLabel(slot, indexToReplace);
+            if (match != sameLabel(copy, indexToReplace))
+                return false;
+            if (!match)
+                continue;
+            if (slot.getType() != cslIndex::Dummy
+                || copy.getType() != cslIndex::Dummy
+                || slot.getSign() != copy.getSign())
+                return false;
+            if (slot.getSign())
+                ++positive;
+            else
+                ++negative;
+        }
+        return positive == 1 && negative == 1;
+    };
+    const bool preservePair
+        = csl::option::permissiveCovariantIndices
+          && (getType() == csl::Type::TensorElement
+              || getType() == csl::Type::TensorFieldElement)
+          && indexToReplace.getType() == cslIndex::Dummy
+          && newIndex.getType() == cslIndex::Dummy
+          && indexToReplace.getSpace()
+          && indexToReplace.getSpace()->getSignedIndex()
+          && indexToReplace.getSpace() == newIndex.getSpace()
+          && !sameLabel(indexToReplace, newIndex)
+          && indexToReplace.getSign() == newIndex.getSign()
+          && isolatedPair();
     for (size_t i = 0; i != index.size(); ++i)
         if (index[i].exactMatch(indexToReplace)) {
             found                             = true;
             other->getIndexStructureView()[i] = newIndex;
+            if (preservePair)
+                other->getIndexStructureView()[i].setSign(index[i].getSign());
         }
 
     if (found) {
