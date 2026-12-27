@@ -2628,8 +2628,8 @@ optional<Expr> TensorElement::replaceIndex(const Index &indexToReplace,
         return nullopt;
     bool        found = false;
     unique_Expr other = copy_unique();
-    // Renaming an isolated signed dummy pair to a fresh label with the
-    // same variance must preserve the variance of each original slot.
+    // Renaming an isolated signed dummy pair to a fresh label transports
+    // each slot's variance relative to the old and new index.
     auto sameLabel = [](Index const &a, Index const &b) {
         return a.getType() != cslIndex::Fixed
                && b.getType() != cslIndex::Fixed
@@ -2672,14 +2672,14 @@ optional<Expr> TensorElement::replaceIndex(const Index &indexToReplace,
           && indexToReplace.getSpace()->getSignedIndex()
           && indexToReplace.getSpace() == newIndex.getSpace()
           && !sameLabel(indexToReplace, newIndex)
-          && indexToReplace.getSign() == newIndex.getSign()
           && isolatedPair();
     for (size_t i = 0; i != index.size(); ++i)
         if (index[i].exactMatch(indexToReplace)) {
             found                             = true;
             other->getIndexStructureView()[i] = newIndex;
             if (preservePair)
-                other->getIndexStructureView()[i].setSign(index[i].getSign());
+                other->getIndexStructureView()[i].setSign(
+                    index[i].getSign() != (indexToReplace.getSign() != newIndex.getSign()));
         }
 
     if (found) {
