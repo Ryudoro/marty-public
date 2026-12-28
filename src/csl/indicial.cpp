@@ -2744,8 +2744,8 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
           && oldIndices[0].getSign() == newIndices[0].getSign()
           && oldIndices[1].getSign() == newIndices[1].getSign()
           && localPair(index) && localPair(original);
-    // A single fresh label with unchanged variance also renames the
-    // isolated dummy pair. Transport the variance of each original slot.
+    // A single fresh label also renames the isolated dummy pair.
+    // Transport each original slot's variance relative to the replacement.
     const bool preserveSingleton
         = csl::option::permissiveCovariantIndices && !flipped
           && (getType() == csl::Type::TensorElement
@@ -2757,7 +2757,6 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
           && oldIndices[0].getSpace()->getSignedIndex()
           && oldIndices[0].getSpace() == newIndices[0].getSpace()
           && !sameLabel(oldIndices[0], newIndices[0])
-          && oldIndices[0].getSign() == newIndices[0].getSign()
           && localPair(index) && localPair(original);
     auto matches = [preservePair](Index const &slot, Index const &key) {
         return slot.exactMatch(key)
@@ -2771,7 +2770,8 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
             if (!replaced[j] && matches(original[j], oldIndex)) {
                 slots[j] = newIndex;
                 if (preserveSingleton)
-                    slots[j].setSign(original[j].getSign());
+                    slots[j].setSign(
+                        original[j].getSign() != (oldIndex.getSign() != newIndex.getSign()));
                 replaced[j] = true;
                 return;
             }
