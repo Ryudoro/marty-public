@@ -2756,8 +2756,10 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
           && oldIndices[0].getSpace() == newIndices[0].getSpace()
           && !sameLabel(oldIndices[0], newIndices[0])
           && localPair(index) && localPair(original);
-    // A disjoint third free-index rule must not disable explicit variance
-    // matching for an otherwise isolated, fresh signed dummy pair.
+    // An independent third free-index rule must not disable explicit
+    // variance matching for an otherwise isolated, fresh signed dummy pair.
+    // Its destination may reuse the old label only when the complete pair
+    // vacates it and the free source is actually present.
     size_t thirdPairKey = oldIndices.size();
     if (csl::option::permissiveCovariantIndices && !flipped
         && (getType() == csl::Type::TensorElement
@@ -2782,8 +2784,9 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
                 || freeDest.getSpace() != key.getSpace()
                 || freeKey.getSign() != freeDest.getSign()
                 || sameLabel(freeKey, key) || sameLabel(freeKey, dest)
-                || sameLabel(freeDest, key) || sameLabel(freeDest, dest))
+                || sameLabel(freeDest, dest))
                 continue;
+            const bool reusesOldLabel = sameLabel(freeDest, key);
             auto isolated = [&](auto const &slots) {
                 size_t positive = 0, negative = 0, freeCount = 0;
                 for (auto const &slot : slots) {
@@ -2803,11 +2806,12 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
                             return false;
                         ++freeCount;
                     }
-                    if (!sameLabel(freeKey, freeDest)
+                    if (!reusesOldLabel && !sameLabel(freeKey, freeDest)
                         && sameLabel(slot, freeDest))
                         return false;
                 }
-                return positive == 1 && negative == 1 && freeCount <= 1;
+                return positive == 1 && negative == 1
+                       && (reusesOldLabel ? freeCount == 1 : freeCount <= 1);
             };
             if (isolated(index) && isolated(original)) {
                 thirdPairKey = a;
