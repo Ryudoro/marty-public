@@ -225,6 +225,71 @@ csl::Expr Replaced(csl::Expr const               &expr,
                 intermediate, to[0], refresh);
         }
     }
+    // A literal, disjoint free-index identity is not a collision for an
+    // isolated fresh signed dummy pair. Keep the two explicit pair rules
+    // together instead of renaming every rule through independent labels.
+    if (csl::option::permissiveCovariantIndices && from.size() == 3
+        && to.size() == 3 && expr
+        && (expr->getType() == csl::Type::TensorElement
+            || expr->getType() == csl::Type::TensorFieldElement)) {
+        auto sameLabel = [](Index const &a, Index const &b) {
+            return a.getType() != cslIndex::Fixed
+                   && b.getType() != cslIndex::Fixed
+                   && a.getSpace() == b.getSpace()
+                   && a.getID() == b.getID() && a.getName() == b.getName();
+        };
+        auto isPair = [&](Index const &a, Index const &b) {
+            return a.getType() == cslIndex::Dummy
+                   && b.getType() == cslIndex::Dummy
+                   && a.getSpace() && a.getSpace()->getSignedIndex()
+                   && sameLabel(a, b) && a.getSign() != b.getSign();
+        };
+        for (size_t t = 0; t < 3; ++t) {
+            const size_t a = t == 0 ? 1 : 0, b = t == 2 ? 1 : 2;
+            const auto &key = from[a], &dest = to[a];
+            const auto &spectator = from[t], &identity = to[t];
+            if (!isPair(key, from[b]) || !isPair(dest, to[b])
+                || key.getSpace() != dest.getSpace() || sameLabel(key, dest)
+                || spectator.getType() != cslIndex::Free
+                || identity.getType() != cslIndex::Free
+                || spectator.getSpace() != key.getSpace()
+                || !sameLabel(spectator, identity)
+                || spectator.getSign() != identity.getSign()
+                || sameLabel(spectator, key) || sameLabel(spectator, dest))
+                continue;
+            size_t positive = 0, negative = 0, freeCount = 0;
+            bool isolated = true;
+            for (const auto &slot : expr->getIndexStructureView()) {
+                if (sameLabel(slot, dest)) {
+                    isolated = false;
+                    break;
+                }
+                if (sameLabel(slot, key)) {
+                    if (slot.getType() != cslIndex::Dummy) {
+                        isolated = false;
+                        break;
+                    }
+                    if (slot.getSign())
+                        ++positive;
+                    else
+                        ++negative;
+                }
+                if (sameLabel(slot, spectator)) {
+                    if (slot.getType() != cslIndex::Free
+                        || slot.getSign() != spectator.getSign()) {
+                        isolated = false;
+                        break;
+                    }
+                    ++freeCount;
+                }
+            }
+            if (isolated && positive == 1 && negative == 1 && freeCount == 1)
+                return csl::Replaced(expr,
+                                     std::vector<Index>{from[a], from[b]},
+                                     std::vector<Index>{to[a], to[b]},
+                                     refresh);
+        }
+    }
     bool commonIndex
         = std::any_of(begin(from), end(from), [&to](csl::Index const &i) {
               return i.getType() != cslIndex::Fixed
