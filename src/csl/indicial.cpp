@@ -2756,9 +2756,72 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
           && oldIndices[0].getSpace() == newIndices[0].getSpace()
           && !sameLabel(oldIndices[0], newIndices[0])
           && localPair(index) && localPair(original);
-    auto matches = [preservePair](Index const &slot, Index const &key) {
+    // A disjoint third free-index rule must not disable explicit variance
+    // matching for an otherwise isolated, fresh signed dummy pair.
+    size_t thirdPairKey = oldIndices.size();
+    if (csl::option::permissiveCovariantIndices && !flipped
+        && (getType() == csl::Type::TensorElement
+            || getType() == csl::Type::TensorFieldElement)
+        && oldIndices.size() == 3 && newIndices.size() == 3) {
+        auto isPair = [&](Index const &a, Index const &b) {
+            return a.getType() == cslIndex::Dummy
+                   && b.getType() == cslIndex::Dummy
+                   && a.getSpace() && a.getSpace()->getSignedIndex()
+                   && sameLabel(a, b) && a.getSign() != b.getSign();
+        };
+        for (size_t t = 0; t < 3; ++t) {
+            const size_t a = (t + 1) % 3, b = (t + 2) % 3;
+            const auto &key = oldIndices[a], &dest = newIndices[a];
+            const auto &freeKey = oldIndices[t], &freeDest = newIndices[t];
+            if (!isPair(key, oldIndices[b])
+                || !isPair(dest, newIndices[b])
+                || key.getSpace() != dest.getSpace() || sameLabel(key, dest)
+                || freeKey.getType() != cslIndex::Free
+                || freeDest.getType() != cslIndex::Free
+                || freeKey.getSpace() != key.getSpace()
+                || freeDest.getSpace() != key.getSpace()
+                || freeKey.getSign() != freeDest.getSign()
+                || sameLabel(freeKey, key) || sameLabel(freeKey, dest)
+                || sameLabel(freeDest, key) || sameLabel(freeDest, dest))
+                continue;
+            auto isolated = [&](auto const &slots) {
+                size_t positive = 0, negative = 0, freeCount = 0;
+                for (auto const &slot : slots) {
+                    if (sameLabel(slot, dest))
+                        return false;
+                    if (sameLabel(slot, key)) {
+                        if (slot.getType() != cslIndex::Dummy)
+                            return false;
+                        if (slot.getSign())
+                            ++positive;
+                        else
+                            ++negative;
+                    }
+                    if (sameLabel(slot, freeKey)) {
+                        if (slot.getType() != cslIndex::Free
+                            || slot.getSign() != freeKey.getSign())
+                            return false;
+                        ++freeCount;
+                    }
+                    if (!sameLabel(freeKey, freeDest)
+                        && sameLabel(slot, freeDest))
+                        return false;
+                }
+                return positive == 1 && negative == 1 && freeCount <= 1;
+            };
+            if (isolated(index) && isolated(original)) {
+                thirdPairKey = a;
+                break;
+            }
+        }
+    }
+    auto matches = [&](Index const &slot, Index const &key) {
+        const bool preserveVariance
+            = preservePair
+              || (thirdPairKey != oldIndices.size()
+                  && sameLabel(key, oldIndices[thirdPairKey]));
         return slot.exactMatch(key)
-               && (!preservePair || slot.getSign() == key.getSign());
+               && (!preserveVariance || slot.getSign() == key.getSign());
     };
     std::vector<bool> replaced(original.size(), false);
     auto replaceLocal = [&other, &original, &replaced, &matches, preserveSingleton](
