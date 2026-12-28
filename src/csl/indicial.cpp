@@ -2741,8 +2741,6 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
           && signedPair(oldIndices) && signedPair(newIndices)
           && oldIndices[0].getSpace() == newIndices[0].getSpace()
           && !sameLabel(oldIndices[0], newIndices[0])
-          && oldIndices[0].getSign() == newIndices[0].getSign()
-          && oldIndices[1].getSign() == newIndices[1].getSign()
           && localPair(index) && localPair(original);
     // A single fresh label also renames the isolated dummy pair.
     // Transport each original slot's variance relative to the replacement.
