@@ -2819,9 +2819,55 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
             }
         }
     }
+    // Two complete, disjoint signed dummy pairs have four explicit rules.
+    // Preserve each variance only for a rank-four local bijection with
+    // fresh, distinct destination labels and no source/destination overlap.
+    bool preserveTwoPairs = false;
+    if (csl::option::permissiveCovariantIndices && !flipped
+        && (getType() == csl::Type::TensorElement
+            || getType() == csl::Type::TensorFieldElement)
+        && oldIndices.size() == 4 && newIndices.size() == 4
+        && index.size() == 4 && original.size() == 4) {
+        const auto *space = oldIndices[0].getSpace();
+        preserveTwoPairs = space && space->getSignedIndex();
+        for (size_t i = 0; preserveTwoPairs && i < 4; ++i) {
+            const auto &key = oldIndices[i], &dest = newIndices[i];
+            if (key.getType() != cslIndex::Dummy
+                || dest.getType() != cslIndex::Dummy
+                || key.getSpace() != space || dest.getSpace() != space) {
+                preserveTwoPairs = false;
+                break;
+            }
+            size_t partners = 0;
+            for (size_t j = 0; j < 4; ++j) {
+                if (sameLabel(key, newIndices[j])
+                    || sameLabel(key, oldIndices[j])
+                           != sameLabel(dest, newIndices[j]))
+                    preserveTwoPairs = false;
+                if (i != j && sameLabel(key, oldIndices[j])) {
+                    ++partners;
+                    if (key.getSign() == oldIndices[j].getSign()
+                        || dest.getSign() == newIndices[j].getSign())
+                        preserveTwoPairs = false;
+                }
+            }
+            auto occurrences = [&](auto const &slots) {
+                size_t count = 0;
+                for (const auto &slot : slots)
+                    if (slot.getType() == cslIndex::Dummy
+                        && sameLabel(slot, key)
+                        && slot.getSign() == key.getSign())
+                        ++count;
+                return count;
+            };
+            preserveTwoPairs = preserveTwoPairs && partners == 1
+                               && occurrences(index) == 1
+                               && occurrences(original) == 1;
+        }
+    }
     auto matches = [&](Index const &slot, Index const &key) {
         const bool preserveVariance
-            = preservePair
+            = preservePair || preserveTwoPairs
               || (thirdPairKey != oldIndices.size()
                   && sameLabel(key, oldIndices[thirdPairKey]));
         return slot.exactMatch(key)
