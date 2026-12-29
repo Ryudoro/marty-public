@@ -188,6 +188,48 @@ csl::Expr Replaced(csl::Expr const               &expr,
                    std::vector<csl::Index> const &to,
                    bool                           refresh)
 {
+    // A literal identity on a complete local signed dummy pair is a no-op.
+    // In permissive mode, independently renaming the two equal labels via
+    // intermediates can otherwise collapse their opposite variances.
+    if (csl::option::permissiveCovariantIndices && from.size() == 2
+        && to.size() == 2 && expr
+        && (expr->getType() == csl::Type::TensorElement
+            || expr->getType() == csl::Type::TensorFieldElement)) {
+        auto sameLabel = [](Index const &a, Index const &b) {
+            return a.getType() != cslIndex::Fixed
+                   && b.getType() != cslIndex::Fixed
+                   && a.getSpace() == b.getSpace() && a.getID() == b.getID()
+                   && a.getName() == b.getName();
+        };
+        auto signedDummy = [](Index const &i) {
+            return i.getType() == cslIndex::Dummy && i.getSpace()
+                   && i.getSpace()->getSignedIndex();
+        };
+        if (signedDummy(from[0]) && signedDummy(from[1])
+            && signedDummy(to[0]) && signedDummy(to[1])
+            && sameLabel(from[0], from[1])
+            && from[0].getSign() != from[1].getSign()
+            && sameLabel(from[0], to[0]) && sameLabel(from[1], to[1])
+            && from[0].getSign() == to[0].getSign()
+            && from[1].getSign() == to[1].getSign()) {
+            size_t positive = 0, negative = 0;
+            bool isolated = true;
+            for (const auto &slot : expr->getIndexStructureView()) {
+                if (!sameLabel(slot, from[0]))
+                    continue;
+                if (!signedDummy(slot)) {
+                    isolated = false;
+                    break;
+                }
+                if (slot.getSign())
+                    ++positive;
+                else
+                    ++negative;
+            }
+            if (isolated && positive == 1 && negative == 1)
+                return expr;
+        }
+    }
     // A local signed dummy pair must retain opposite variances when a
     // singleton public request targets the same label. Literal identity
     // needs no intermediate; the return hop uses the scalar rename route.
