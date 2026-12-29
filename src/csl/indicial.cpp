@@ -2745,7 +2745,7 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
     // A single fresh label also renames the isolated dummy pair.
     // Transport each original slot's variance relative to the replacement.
     const bool preserveSingleton
-        = csl::option::permissiveCovariantIndices && !flipped
+        = csl::option::permissiveCovariantIndices
           && (getType() == csl::Type::TensorElement
               || getType() == csl::Type::TensorFieldElement)
           && oldIndices.size() == 1 && newIndices.size() == 1
