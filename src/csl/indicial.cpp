@@ -2992,9 +2992,110 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
         }
         preserveIndependentPairs = preserveIndependentPairs && hasDummyPair;
     }
+    // Independent unsigned and fixed substitutions must not disable explicit
+    // variance matching for complete, fresh signed dummy pairs. Keep the
+    // permissive matching semantics of the other groups unchanged.
+    auto isSignedDummy = [](Index const &key) {
+        return key.getType() == cslIndex::Dummy && key.getSpace()
+               && key.getSpace()->getSignedIndex();
+    };
+    bool preserveMixedPairs = false;
+    if (csl::option::permissiveCovariantIndices && !flipped
+        && (getType() == csl::Type::TensorElement
+            || getType() == csl::Type::TensorFieldElement)
+        && ruleCount >= 4 && newIndices.size() == ruleCount
+        && index.size() == original.size()) {
+        auto sameIdentity = [&](Index const &a, Index const &b) {
+            if (a.getType() == cslIndex::Fixed
+                || b.getType() == cslIndex::Fixed)
+                return a.getType() == cslIndex::Fixed
+                       && b.getType() == cslIndex::Fixed && a.exactMatch(b);
+            return sameLabel(a, b);
+        };
+        auto validFixed = [](Index const &key) {
+            return key.getSpace() && key.getID() == 0 && key.getSign()
+                   && key.getValue() < key.getSpace()->getDim();
+        };
+        preserveMixedPairs = true;
+        bool hasSignedPair = false, hasMixedRule = false;
+        // Validate every rule before comparing group identities.
+        for (size_t i = 0; preserveMixedPairs && i < ruleCount; ++i) {
+            const auto &key = oldIndices[i], &dest = newIndices[i];
+            if (!key.getSpace() || key.getSpace() != dest.getSpace()
+                || key.getType() != dest.getType()) {
+                preserveMixedPairs = false;
+                break;
+            }
+            const bool fixed = key.getType() == cslIndex::Fixed;
+            const bool signedSpace = key.getSpace()->getSignedIndex();
+            const bool legal = fixed
+                ? validFixed(key) && validFixed(dest)
+                : (key.getType() == cslIndex::Dummy
+                   || key.getType() == cslIndex::Free)
+                  && (signedSpace || (key.getSign() && dest.getSign()))
+                  && (isSignedDummy(key) || key.getSign() == dest.getSign());
+            preserveMixedPairs = legal && !sameIdentity(key, dest);
+            hasSignedPair = hasSignedPair || isSignedDummy(key);
+            hasMixedRule = hasMixedRule || fixed || !signedSpace;
+        }
+        preserveMixedPairs = preserveMixedPairs && hasSignedPair && hasMixedRule;
+        for (size_t i = 0; preserveMixedPairs && i < ruleCount; ++i) {
+            const auto &key = oldIndices[i], &dest = newIndices[i];
+            const bool signedDummy = isSignedDummy(key);
+            const bool fixed = key.getType() == cslIndex::Fixed;
+            const bool dummy = key.getType() == cslIndex::Dummy;
+            size_t partners = 0;
+            for (size_t j = 0; j < ruleCount; ++j) {
+                const bool sameSource = sameIdentity(key, oldIndices[j]);
+                if (sameIdentity(key, newIndices[j])
+                    || sameSource != sameIdentity(dest, newIndices[j]))
+                    preserveMixedPairs = false;
+                if (i != j && sameSource) {
+                    ++partners;
+                    if (!signedDummy || !isSignedDummy(oldIndices[j])
+                        || key.getSign() == oldIndices[j].getSign()
+                        || dest.getSign() == newIndices[j].getSign())
+                        preserveMixedPairs = false;
+                }
+            }
+            size_t matching = 0, opposite = 0;
+            for (size_t j = 0; preserveMixedPairs && j < index.size(); ++j) {
+                const auto &slot = index[j], &copy = original[j];
+                if (sameIdentity(slot, dest) || sameIdentity(copy, dest)) {
+                    preserveMixedPairs = false;
+                    break;
+                }
+                const bool source = sameIdentity(slot, key);
+                if (source != sameIdentity(copy, key)) {
+                    preserveMixedPairs = false;
+                    break;
+                }
+                if (!source)
+                    continue;
+                if (slot.getType() != key.getType()
+                    || copy.getType() != key.getType()
+                    || slot.getSign() != copy.getSign()
+                    || (fixed && (!validFixed(slot) || !validFixed(copy)))) {
+                    preserveMixedPairs = false;
+                    break;
+                }
+                if (slot.getSign() == key.getSign())
+                    ++matching;
+                else
+                    ++opposite;
+            }
+            const bool local = fixed ? matching > 0 && opposite == 0
+                : signedDummy ? matching == 1 && opposite == 1
+                : dummy ? matching == 2 && opposite == 0
+                        : matching == 1 && opposite == 0;
+            preserveMixedPairs = preserveMixedPairs
+                && partners == (signedDummy ? 1u : 0u) && local;
+        }
+    }
     auto matches = [&](Index const &slot, Index const &key) {
         const bool preserveVariance
             = preservePair || preserveTwoPairs || preserveIndependentPairs
+              || (preserveMixedPairs && isSignedDummy(key))
               || (thirdPairKey != oldIndices.size()
                   && sameLabel(key, oldIndices[thirdPairKey]));
         return slot.exactMatch(key)
