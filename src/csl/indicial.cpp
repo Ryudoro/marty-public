@@ -2775,6 +2775,73 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
             const size_t a = (t + 1) % 3, b = (t + 2) % 3;
             const auto &key = oldIndices[a], &dest = newIndices[a];
             const auto &freeKey = oldIndices[t], &freeDest = newIndices[t];
+            // A third rule in a different space is independent of the
+            // complete signed dummy pair. Keep the existing same-space
+            // overlap contract separate from this fresh-label case.
+            if (isPair(key, oldIndices[b])
+                && isPair(dest, newIndices[b])
+                && key.getSpace() == dest.getSpace()
+                && !sameLabel(key, dest)
+                && freeKey.getSpace()
+                && freeKey.getSpace() == freeDest.getSpace()
+                && freeKey.getSpace() != key.getSpace()) {
+                const bool freeRule
+                    = freeKey.getType() == cslIndex::Free
+                      && freeDest.getType() == cslIndex::Free
+                      && freeKey.getSign() == freeDest.getSign()
+                      && !sameLabel(freeKey, freeDest);
+                const bool fixedRule
+                    = freeKey.getType() == cslIndex::Fixed
+                      && freeDest.getType() == cslIndex::Fixed
+                      && !freeKey.getSpace()->getSignedIndex()
+                      && freeKey.getID() == 0 && freeDest.getID() == 0
+                      && freeKey.getSign() && freeDest.getSign()
+                      && freeKey.getValue() < freeKey.getSpace()->getDim()
+                      && freeDest.getValue() < freeDest.getSpace()->getDim()
+                      && !freeKey.exactMatch(freeDest);
+                auto independent = [&](auto const &slots) {
+                    size_t positive = 0, negative = 0, thirdCount = 0;
+                    for (auto const &slot : slots) {
+                        if (sameLabel(slot, dest))
+                            return false;
+                        if (sameLabel(slot, key)) {
+                            if (slot.getType() != cslIndex::Dummy)
+                                return false;
+                            if (slot.getSign())
+                                ++positive;
+                            else
+                                ++negative;
+                        }
+                        if (freeRule) {
+                            if (sameLabel(slot, freeDest))
+                                return false;
+                            if (sameLabel(slot, freeKey)) {
+                                if (slot.getType() != cslIndex::Free
+                                    || slot.getSign() != freeKey.getSign())
+                                    return false;
+                                ++thirdCount;
+                            }
+                        }
+                        if (fixedRule) {
+                            if (slot.exactMatch(freeDest))
+                                return false;
+                            if (slot.exactMatch(freeKey)) {
+                                if (slot.getID() != 0)
+                                    return false;
+                                ++thirdCount;
+                            }
+                        }
+                    }
+                    return positive == 1 && negative == 1
+                           && (freeRule ? thirdCount == 1
+                                        : fixedRule && thirdCount > 0);
+                };
+                if ((freeRule || fixedRule) && independent(index)
+                    && independent(original)) {
+                    thirdPairKey = a;
+                    break;
+                }
+            }
             if (!isPair(key, oldIndices[b])
                 || !isPair(dest, newIndices[b])
                 || key.getSpace() != dest.getSpace() || sameLabel(key, dest)
