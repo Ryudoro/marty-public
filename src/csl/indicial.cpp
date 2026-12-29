@@ -2865,9 +2865,69 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
                                && occurrences(original) == 1;
         }
     }
+    // A simultaneous substitution of independent fresh signed labels
+    // must keep each explicit dummy-pair variance. Free rules may coexist
+    // when they are single, variance-preserving, fresh substitutions.
+    bool preserveIndependentPairs = false;
+    const size_t ruleCount = oldIndices.size();
+    if (csl::option::permissiveCovariantIndices && !flipped
+        && (getType() == csl::Type::TensorElement
+            || getType() == csl::Type::TensorFieldElement)
+        && ruleCount >= 4 && newIndices.size() == ruleCount) {
+        preserveIndependentPairs = true;
+        bool hasDummyPair = false;
+        for (size_t i = 0; preserveIndependentPairs && i < ruleCount; ++i) {
+            const auto &key = oldIndices[i], &dest = newIndices[i];
+            const bool dummy = key.getType() == cslIndex::Dummy;
+            if ((!dummy && key.getType() != cslIndex::Free)
+                || key.getType() != dest.getType() || !key.getSpace()
+                || !key.getSpace()->getSignedIndex()
+                || key.getSpace() != dest.getSpace()
+                || (!dummy && key.getSign() != dest.getSign())) {
+                preserveIndependentPairs = false;
+                break;
+            }
+            size_t partners = 0;
+            for (size_t j = 0; j < ruleCount; ++j) {
+                const bool sameSource = sameLabel(key, oldIndices[j]);
+                if (sameLabel(key, newIndices[j])
+                    || sameSource != sameLabel(dest, newIndices[j]))
+                    preserveIndependentPairs = false;
+                if (i != j && sameSource) {
+                    ++partners;
+                    if (!dummy || oldIndices[j].getType() != cslIndex::Dummy
+                        || newIndices[j].getType() != cslIndex::Dummy
+                        || key.getSign() == oldIndices[j].getSign()
+                        || dest.getSign() == newIndices[j].getSign())
+                        preserveIndependentPairs = false;
+                }
+            }
+            auto isolated = [&](auto const &slots) {
+                size_t matching = 0, opposite = 0;
+                for (const auto &slot : slots) {
+                    if (sameLabel(slot, dest))
+                        return false;
+                    if (sameLabel(slot, key)) {
+                        if (slot.getType() != key.getType())
+                            return false;
+                        if (slot.getSign() == key.getSign())
+                            ++matching;
+                        else
+                            ++opposite;
+                    }
+                }
+                return matching == 1 && opposite == (dummy ? 1u : 0u);
+            };
+            preserveIndependentPairs
+                = preserveIndependentPairs && partners == (dummy ? 1u : 0u)
+                  && isolated(index) && isolated(original);
+            hasDummyPair = hasDummyPair || dummy;
+        }
+        preserveIndependentPairs = preserveIndependentPairs && hasDummyPair;
+    }
     auto matches = [&](Index const &slot, Index const &key) {
         const bool preserveVariance
-            = preservePair || preserveTwoPairs
+            = preservePair || preserveTwoPairs || preserveIndependentPairs
               || (thirdPairKey != oldIndices.size()
                   && sameLabel(key, oldIndices[thirdPairKey]));
         return slot.exactMatch(key)
