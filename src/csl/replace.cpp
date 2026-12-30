@@ -332,6 +332,101 @@ csl::Expr Replaced(csl::Expr const               &expr,
                                      refresh);
         }
     }
+    // A reciprocal local signed dummy exchange must pass through one
+    // shared fresh label, not two independent labels. Keep any independent
+    // free rule separate and refresh only on the last hop.
+    if (csl::option::permissiveCovariantIndices && from.size() == to.size()
+        && (from.size() == 2 || from.size() == 3) && expr
+        && (expr->getType() == csl::Type::TensorElement
+            || expr->getType() == csl::Type::TensorFieldElement)) {
+        auto sameLabel = [](Index const &a, Index const &b) {
+            return a.getType() != cslIndex::Fixed
+                   && b.getType() != cslIndex::Fixed
+                   && a.getSpace() == b.getSpace() && a.getID() == b.getID()
+                   && a.getName() == b.getName();
+        };
+        auto signedDummy = [](Index const &i) {
+            return i.getType() == cslIndex::Dummy && !i.getFree()
+                   && i.getSpace() && i.getSpace()->getSignedIndex();
+        };
+        const size_t n = from.size();
+        for (size_t t = 0; t < (n == 2 ? 1u : n); ++t) {
+            const size_t a = n == 2 || t != 0 ? 0 : 1;
+            const size_t b = n == 2 || t == 2 ? 1 : 2;
+            if (!signedDummy(from[a]) || !signedDummy(from[b])
+                || !signedDummy(to[a]) || !signedDummy(to[b])
+                || !sameLabel(from[a], from[b])
+                || !sameLabel(from[a], to[a]) || !sameLabel(from[b], to[b])
+                || from[a].getSign() == from[b].getSign()
+                || from[a].getSign() == to[a].getSign()
+                || from[b].getSign() == to[b].getSign())
+                continue;
+            const bool third = n == 3;
+            const bool identity = third && sameLabel(from[t], to[t]);
+            if (third
+                && (from[t].getType() != cslIndex::Free || !from[t].getFree()
+                    || to[t].getType() != cslIndex::Free || !to[t].getFree()
+                    || !from[t].getSpace()
+                    || from[t].getSpace() != to[t].getSpace()
+                    || !from[t].getSpace()->getSignedIndex()
+                    || from[t].getSign() != to[t].getSign()
+                    || sameLabel(from[t], from[a]) || sameLabel(to[t], from[a])))
+                continue;
+            size_t positive = 0, negative = 0, freeCount = 0;
+            bool isolated = true;
+            for (const auto &slot : expr->getIndexStructureView()) {
+                if (sameLabel(slot, from[a])) {
+                    if (!signedDummy(slot)) {
+                        isolated = false;
+                        break;
+                    }
+                    if (slot.getSign())
+                        ++positive;
+                    else
+                        ++negative;
+                }
+                if (third && sameLabel(slot, from[t])) {
+                    if (slot.getType() != cslIndex::Free || !slot.getFree()
+                        || slot.getSign() != from[t].getSign()) {
+                        isolated = false;
+                        break;
+                    }
+                    ++freeCount;
+                }
+                if (third && !identity && sameLabel(slot, to[t])) {
+                    isolated = false;
+                    break;
+                }
+            }
+            if (!isolated || positive != 1 || negative != 1
+                || (third && freeCount != 1))
+                continue;
+            const auto intermediate = from[a].rename();
+            if (!signedDummy(intermediate)
+                || intermediate.getSign() != from[a].getSign()
+                || sameLabel(intermediate, from[a])
+                || (third && (sameLabel(intermediate, from[t])
+                              || sameLabel(intermediate, to[t]))))
+                continue;
+            for (const auto &slot : expr->getIndexStructureView())
+                if (sameLabel(slot, intermediate)) {
+                    isolated = false;
+                    break;
+                }
+            if (!isolated)
+                continue;
+            const std::vector<Index> keys{from[a], from[b]};
+            const std::vector<Index> middle{intermediate, intermediate.getFlipped()};
+            const std::vector<Index> dest{to[a], to[b]};
+            auto result = csl::Replaced(expr, keys, middle, false);
+            result = csl::Replaced(result, middle, dest,
+                                   refresh && (!third || identity));
+            if (third && !identity)
+                result = csl::Replaced(result, std::vector<Index>{from[t]},
+                                       std::vector<Index>{to[t]}, refresh);
+            return result;
+        }
+    }
     bool commonIndex
         = std::any_of(begin(from), end(from), [&to](csl::Index const &i) {
               return i.getType() != cslIndex::Fixed
