@@ -427,6 +427,38 @@ csl::Expr Replaced(csl::Expr const               &expr,
             return result;
         }
     }
+    // For an isolated strict signed dummy pair, a same-label sign-only
+    // singleton is an exchange, not a renaming through fresh intermediates.
+    if (!csl::option::permissiveCovariantIndices && from.size() == 1
+        && to.size() == 1 && expr
+        && (expr->getType() == csl::Type::TensorElement
+            || expr->getType() == csl::Type::TensorFieldElement)) {
+        const auto &key = from[0], &dest = to[0];
+        if (key.getType() == cslIndex::Dummy && !key.getFree()
+            && dest.getType() == cslIndex::Dummy && !dest.getFree()
+            && key.getSpace() && key.getSpace()->getSignedIndex()
+            && key.compareWithoutSign(dest) && key.getSign() != dest.getSign()) {
+            size_t positive = 0, negative = 0;
+            bool isolated = true;
+            for (const auto &slot : expr->getIndexStructureView()) {
+                if (slot.getType() == cslIndex::Fixed
+                    || slot.getSpace() != key.getSpace()
+                    || slot.getID() != key.getID()
+                    || slot.getName() != key.getName())
+                    continue;
+                if (slot.getType() != cslIndex::Dummy || slot.getFree()) {
+                    isolated = false;
+                    break;
+                }
+                if (slot.getSign())
+                    ++positive;
+                else
+                    ++negative;
+            }
+            if (isolated && positive == 1 && negative == 1)
+                return expr->replaceIndices(from, to, refresh).value_or(expr);
+        }
+    }
     bool commonIndex
         = std::any_of(begin(from), end(from), [&to](csl::Index const &i) {
               return i.getType() != cslIndex::Fixed
