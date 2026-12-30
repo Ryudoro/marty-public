@@ -2620,6 +2620,48 @@ void TensorElement::replaceIndexInPlace(Index const &oldIndex,
     }
 }
 
+// A sign-only request on an isolated local dummy pair must not leave
+// both occurrences with the same variance. Exchange the signed slots.
+static bool exchangeIsolatedDummyVariances(IndexStructure const &source,
+                                           IndexStructure &copy,
+                                           Index const &from,
+                                           Index const &to)
+{
+    if (csl::option::permissiveCovariantIndices
+        || from.getType() != cslIndex::Dummy || from.getFree()
+        || to.getType() != cslIndex::Dummy || to.getFree()
+        || !from.getSpace() || !from.getSpace()->getSignedIndex()
+        || !from.compareWithoutSign(to) || from.getSign() == to.getSign()
+        || source.size() != copy.size())
+        return false;
+    auto sameLabel = [&from](Index const &i) {
+        return i.getType() != cslIndex::Fixed
+               && i.getSpace() == from.getSpace()
+               && i.getName() == from.getName() && i.getID() == from.getID();
+    };
+    const size_t missing = source.size();
+    size_t posFrom = missing, posTo = missing;
+    for (size_t i = 0; i != source.size(); ++i) {
+        auto const &slot = source[i], &copied = copy[i];
+        if (!sameLabel(slot) && !sameLabel(copied))
+            continue;
+        if (!sameLabel(slot) || !sameLabel(copied)
+            || slot.getType() != cslIndex::Dummy || slot.getFree()
+            || copied.getType() != cslIndex::Dummy || copied.getFree()
+            || slot.getSign() != copied.getSign())
+            return false;
+        auto &pos = slot.getSign() == from.getSign() ? posFrom : posTo;
+        if (pos != missing)
+            return false;
+        pos = i;
+    }
+    if (posFrom == missing || posTo == missing)
+        return false;
+    copy[posFrom] = to;
+    copy[posTo] = from;
+    return true;
+}
+
 optional<Expr> TensorElement::replaceIndex(const Index &indexToReplace,
                                            const Index &newIndex,
                                            bool         refresh) const
@@ -2628,6 +2670,14 @@ optional<Expr> TensorElement::replaceIndex(const Index &indexToReplace,
         return nullopt;
     bool        found = false;
     unique_Expr other = copy_unique();
+    if ((getType() == csl::Type::TensorElement
+         || getType() == csl::Type::TensorFieldElement)
+        && exchangeIsolatedDummyVariances(
+            index, other->getIndexStructureView(), indexToReplace, newIndex)) {
+        if (refresh)
+            return Refreshed(std::move(other));
+        return Expr(std::move(other));
+    }
     // Renaming an isolated signed dummy pair to a fresh label transports
     // each slot's variance relative to the old and new index.
     auto sameLabel = [](Index const &a, Index const &b) {
@@ -2702,6 +2752,15 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
     // their operands separately in their functional replacement methods.
     // Match against the copied slots before any replacement, not new values.
     const auto original = other->getIndexStructureView();
+    if (!flipped && oldIndices.size() == 1 && newIndices.size() == 1
+        && (getType() == csl::Type::TensorElement
+            || getType() == csl::Type::TensorFieldElement)
+        && exchangeIsolatedDummyVariances(
+            index, other->getIndexStructureView(), oldIndices[0], newIndices[0])) {
+        if (refresh)
+            return Refreshed(std::move(other));
+        return Expr(std::move(other));
+    }
     // A complete, explicit alpha-renaming of a local signed dummy pair
     // must keep its two variances, even with permissive index matching.
     // Leave other pair replacements, including collisions, unchanged.
