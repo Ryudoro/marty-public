@@ -2711,6 +2711,101 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
                && a.getSpace() == b.getSpace() && a.getID() == b.getID()
                && a.getName() == b.getName();
     };
+    // A complete reciprocal request exchanges the two signed dummy slots
+    // simultaneously, independently of permissive equality or flipped search.
+    if (csl::option::permissiveCovariantIndices
+        && (getType() == csl::Type::TensorElement
+            || getType() == csl::Type::TensorFieldElement)
+        && oldIndices.size() == newIndices.size()
+        && (oldIndices.size() == 2 || oldIndices.size() == 3)
+        && index.size() == original.size()) {
+        auto signedDummy = [](Index const &i) {
+            return i.getType() == cslIndex::Dummy && !i.getFree()
+                   && i.getSpace() && i.getSpace()->getSignedIndex();
+        };
+        const size_t n = oldIndices.size();
+        for (size_t t = 0; t < (n == 2 ? 1u : n); ++t) {
+            const size_t a = n == 2 || t != 0 ? 0 : 1;
+            const size_t b = n == 2 || t == 2 ? 1 : 2;
+            if (!signedDummy(oldIndices[a]) || !signedDummy(oldIndices[b])
+                || !signedDummy(newIndices[a]) || !signedDummy(newIndices[b])
+                || !sameLabel(oldIndices[a], oldIndices[b])
+                || !sameLabel(oldIndices[a], newIndices[a])
+                || !sameLabel(oldIndices[b], newIndices[b])
+                || oldIndices[a].getSign() == oldIndices[b].getSign()
+                || oldIndices[a].getSign() == newIndices[a].getSign()
+                || oldIndices[b].getSign() == newIndices[b].getSign())
+                continue;
+            const bool third = n == 3;
+            const bool identity = third && sameLabel(oldIndices[t], newIndices[t]);
+            if (third
+                && (oldIndices[t].getType() != cslIndex::Free
+                    || !oldIndices[t].getFree()
+                    || newIndices[t].getType() != cslIndex::Free
+                    || !newIndices[t].getFree()
+                    || !oldIndices[t].getSpace()
+                    || oldIndices[t].getSpace() != newIndices[t].getSpace()
+                    || !oldIndices[t].getSpace()->getSignedIndex()
+                    || oldIndices[t].getSign() != newIndices[t].getSign()
+                    || sameLabel(oldIndices[t], oldIndices[a])
+                    || sameLabel(newIndices[t], oldIndices[a])))
+                continue;
+            const size_t missing = original.size();
+            size_t posA = missing, posB = missing, posFree = missing;
+            bool isolated = true;
+            for (size_t i = 0; i < original.size(); ++i) {
+                const auto &slot = original[i], &source = index[i];
+                if (sameLabel(slot, oldIndices[a])
+                    || sameLabel(source, oldIndices[a])) {
+                    if (!signedDummy(slot) || !signedDummy(source)
+                        || !sameLabel(slot, oldIndices[a])
+                        || !sameLabel(source, oldIndices[a])
+                        || slot.getSign() != source.getSign()) {
+                        isolated = false;
+                        break;
+                    }
+                    auto &pos = slot.getSign() == oldIndices[a].getSign()
+                                    ? posA : posB;
+                    if (pos != missing) {
+                        isolated = false;
+                        break;
+                    }
+                    pos = i;
+                }
+                if (third && (sameLabel(slot, oldIndices[t])
+                              || sameLabel(source, oldIndices[t]))) {
+                    if (!sameLabel(slot, oldIndices[t])
+                        || !sameLabel(source, oldIndices[t])
+                        || slot.getType() != cslIndex::Free || !slot.getFree()
+                        || source.getType() != cslIndex::Free || !source.getFree()
+                        || slot.getSign() != oldIndices[t].getSign()
+                        || source.getSign() != oldIndices[t].getSign()
+                        || posFree != missing) {
+                        isolated = false;
+                        break;
+                    }
+                    posFree = i;
+                }
+                if (third && !identity
+                    && (sameLabel(slot, newIndices[t])
+                        || sameLabel(source, newIndices[t]))) {
+                    isolated = false;
+                    break;
+                }
+            }
+            if (!isolated || posA == missing || posB == missing
+                || (third && posFree == missing))
+                continue;
+            auto &slots = other->getIndexStructureView();
+            slots[posA] = newIndices[a];
+            slots[posB] = newIndices[b];
+            if (third)
+                slots[posFree] = newIndices[t];
+            if (refresh)
+                return Refreshed(std::move(other));
+            return Expr(std::move(other));
+        }
+    }
     auto signedPair = [&sameLabel](std::vector<Index> const &pair) {
         return pair.size() == 2 && pair[0].getType() == cslIndex::Dummy
                && pair[1].getType() == cslIndex::Dummy
