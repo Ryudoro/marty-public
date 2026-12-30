@@ -2829,6 +2829,53 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
         }
         return positive == 1 && negative == 1;
     };
+    // Explicit fresh dummy-pair rules already encode both variances.
+    // In flipped mode, apply the complete isolated pair by signed slot.
+    if (csl::option::permissiveCovariantIndices && flipped
+        && (getType() == csl::Type::TensorElement
+            || getType() == csl::Type::TensorFieldElement)
+        && signedPair(oldIndices) && signedPair(newIndices)
+        && oldIndices[0].getSpace() == newIndices[0].getSpace()
+        && !sameLabel(oldIndices[0], newIndices[0])
+        && oldIndices[0].getSign() == newIndices[0].getSign()
+        && oldIndices[1].getSign() == newIndices[1].getSign()
+        && !oldIndices[0].getFree() && !oldIndices[1].getFree()
+        && !newIndices[0].getFree() && !newIndices[1].getFree()
+        && index.size() == original.size()
+        && localPair(index) && localPair(original)) {
+        const size_t missing = original.size();
+        size_t posA = missing, posB = missing;
+        bool isolated = true;
+        for (size_t i = 0; i < original.size(); ++i) {
+            const auto &slot = original[i], &source = index[i];
+            if (!sameLabel(slot, oldIndices[0])
+                && !sameLabel(source, oldIndices[0]))
+                continue;
+            if (!sameLabel(slot, oldIndices[0])
+                || !sameLabel(source, oldIndices[0])
+                || slot.getType() != cslIndex::Dummy || slot.getFree()
+                || source.getType() != cslIndex::Dummy || source.getFree()
+                || slot.getSign() != source.getSign()) {
+                isolated = false;
+                break;
+            }
+            auto &pos = slot.getSign() == oldIndices[0].getSign()
+                            ? posA : posB;
+            if (pos != missing) {
+                isolated = false;
+                break;
+            }
+            pos = i;
+        }
+        if (isolated && posA != missing && posB != missing) {
+            auto &slots = other->getIndexStructureView();
+            slots[posA] = newIndices[0];
+            slots[posB] = newIndices[1];
+            if (refresh)
+                return Refreshed(std::move(other));
+            return Expr(std::move(other));
+        }
+    }
     const bool preservePair
         = csl::option::permissiveCovariantIndices && !flipped
           && (getType() == csl::Type::TensorElement
