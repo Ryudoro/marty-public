@@ -2625,9 +2625,10 @@ void TensorElement::replaceIndexInPlace(Index const &oldIndex,
 static bool exchangeIsolatedDummyVariances(IndexStructure const &source,
                                            IndexStructure &copy,
                                            Index const &from,
-                                           Index const &to)
+                                           Index const &to,
+                                           bool allowPermissive = false)
 {
-    if (csl::option::permissiveCovariantIndices
+    if ((csl::option::permissiveCovariantIndices && !allowPermissive)
         || from.getType() != cslIndex::Dummy || from.getFree()
         || to.getType() != cslIndex::Dummy || to.getFree()
         || !from.getSpace() || !from.getSpace()->getSignedIndex()
@@ -2666,8 +2667,29 @@ optional<Expr> TensorElement::replaceIndex(const Index &indexToReplace,
                                            const Index &newIndex,
                                            bool         refresh) const
 {
-    if (indexToReplace.exactMatch(newIndex))
+    if (indexToReplace.exactMatch(newIndex)) {
+        // Permissive matching ignores variance, but a scalar sign-only
+        // request on a complete local signed dummy pair is an exchange.
+        if (csl::option::permissiveCovariantIndices
+            && (getType() == csl::Type::TensorElement
+                || getType() == csl::Type::TensorFieldElement)
+            && indexToReplace.getType() == cslIndex::Dummy
+            && !indexToReplace.getFree()
+            && newIndex.getType() == cslIndex::Dummy && !newIndex.getFree()
+            && indexToReplace.getSpace()
+            && indexToReplace.getSpace()->getSignedIndex()
+            && indexToReplace.getSign() != newIndex.getSign()) {
+            unique_Expr copy = copy_unique();
+            if (exchangeIsolatedDummyVariances(
+                    index, copy->getIndexStructureView(),
+                    indexToReplace, newIndex, true)) {
+                if (refresh)
+                    return Refreshed(std::move(copy));
+                return Expr(std::move(copy));
+            }
+        }
         return nullopt;
+    }
     bool        found = false;
     unique_Expr other = copy_unique();
     if ((getType() == csl::Type::TensorElement
