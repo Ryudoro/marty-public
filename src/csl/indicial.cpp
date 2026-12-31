@@ -2859,8 +2859,8 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
                && a.getSpace() == b.getSpace() && a.getID() == b.getID()
                && a.getName() == b.getName();
     };
-    // Two explicit releases of one isolated signed dummy pair must
-    // assign each free destination to its own signed source occurrence.
+    // Two explicit replacements of one isolated signed dummy pair must
+    // assign each distinct destination to its own signed source occurrence.
     if (csl::option::permissiveCovariantIndices
         && (getType() == csl::Type::TensorElement
             || getType() == csl::Type::TensorFieldElement)
@@ -2870,12 +2870,15 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
         && oldIndices[0].getSpace()->getSignedIndex()
         && sameLabel(oldIndices[0], oldIndices[1])
         && oldIndices[0].getSign() != oldIndices[1].getSign()
-        && !sameLabel(newIndices[0], newIndices[1])) {
+        && !sameLabel(newIndices[0], newIndices[1])
+        && newIndices[0].getType() == newIndices[1].getType()) {
         bool valid = true;
         for (size_t r = 0; r < 2; ++r) {
             const auto &key = oldIndices[r], &dest = newIndices[r];
             if (key.getType() != cslIndex::Dummy || key.getFree()
-                || dest.getType() != cslIndex::Free || !dest.getFree()
+                || (dest.getType() != cslIndex::Free
+                    && dest.getType() != cslIndex::Dummy)
+                || dest.getFree() != (dest.getType() == cslIndex::Free)
                 || key.getSpace() != dest.getSpace()
                 || key.getSign() != dest.getSign()
                 || sameLabel(key, dest))
