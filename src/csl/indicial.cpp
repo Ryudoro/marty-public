@@ -2663,6 +2663,52 @@ static bool exchangeIsolatedDummyVariances(IndexStructure const &source,
     return true;
 }
 
+// A fresh explicit free destination releases only the specified signed
+// occurrence of a complete local dummy pair, not its partner.
+static bool releaseIsolatedDummyOccurrence(IndexStructure const &source,
+                                           IndexStructure &copy,
+                                           Index const &from,
+                                           Index const &to)
+{
+    if (!csl::option::permissiveCovariantIndices
+        || from.getType() != cslIndex::Dummy || from.getFree()
+        || to.getType() != cslIndex::Free || !to.getFree()
+        || !from.getSpace() || !from.getSpace()->getSignedIndex()
+        || from.getSpace() != to.getSpace()
+        || from.getSign() != to.getSign() || source.size() != copy.size())
+        return false;
+    auto sameLabel = [](Index const &a, Index const &b) {
+        return a.getType() != cslIndex::Fixed
+               && b.getType() != cslIndex::Fixed
+               && a.getSpace() == b.getSpace()
+               && a.getID() == b.getID() && a.getName() == b.getName();
+    };
+    if (sameLabel(from, to))
+        return false;
+    const size_t missing = source.size();
+    size_t selected = missing, partner = missing;
+    for (size_t i = 0; i < source.size(); ++i) {
+        const auto &slot = source[i], &copied = copy[i];
+        if (sameLabel(slot, to) || sameLabel(copied, to))
+            return false;
+        if (!sameLabel(slot, from) && !sameLabel(copied, from))
+            continue;
+        if (!sameLabel(slot, from) || !sameLabel(copied, from)
+            || slot.getType() != cslIndex::Dummy || slot.getFree()
+            || copied.getType() != cslIndex::Dummy || copied.getFree()
+            || slot.getSign() != copied.getSign())
+            return false;
+        auto &p = slot.getSign() == from.getSign() ? selected : partner;
+        if (p != missing)
+            return false;
+        p = i;
+    }
+    if (selected == missing || partner == missing)
+        return false;
+    copy[selected] = to;
+    return true;
+}
+
 optional<Expr> TensorElement::replaceIndex(const Index &indexToReplace,
                                            const Index &newIndex,
                                            bool         refresh) const
@@ -2695,6 +2741,14 @@ optional<Expr> TensorElement::replaceIndex(const Index &indexToReplace,
     if ((getType() == csl::Type::TensorElement
          || getType() == csl::Type::TensorFieldElement)
         && exchangeIsolatedDummyVariances(
+            index, other->getIndexStructureView(), indexToReplace, newIndex)) {
+        if (refresh)
+            return Refreshed(std::move(other));
+        return Expr(std::move(other));
+    }
+    if ((getType() == csl::Type::TensorElement
+         || getType() == csl::Type::TensorFieldElement)
+        && releaseIsolatedDummyOccurrence(
             index, other->getIndexStructureView(), indexToReplace, newIndex)) {
         if (refresh)
             return Refreshed(std::move(other));
@@ -2783,6 +2837,15 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
         && exchangeIsolatedDummyVariances(
             index, other->getIndexStructureView(), oldIndices[0], newIndices[0],
             csl::option::permissiveCovariantIndices)) {
+        if (refresh)
+            return Refreshed(std::move(other));
+        return Expr(std::move(other));
+    }
+    if (oldIndices.size() == 1 && newIndices.size() == 1
+        && (getType() == csl::Type::TensorElement
+            || getType() == csl::Type::TensorFieldElement)
+        && releaseIsolatedDummyOccurrence(
+            index, other->getIndexStructureView(), oldIndices[0], newIndices[0])) {
         if (refresh)
             return Refreshed(std::move(other));
         return Expr(std::move(other));
