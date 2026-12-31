@@ -2774,11 +2774,15 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
     // their operands separately in their functional replacement methods.
     // Match against the copied slots before any replacement, not new values.
     const auto original = other->getIndexStructureView();
-    if (!flipped && oldIndices.size() == 1 && newIndices.size() == 1
+    // A one-rule permissive sign-only request exchanges an isolated
+    // complete local dummy pair, including in the flipped vector route.
+    if ((!flipped || csl::option::permissiveCovariantIndices)
+        && oldIndices.size() == 1 && newIndices.size() == 1
         && (getType() == csl::Type::TensorElement
             || getType() == csl::Type::TensorFieldElement)
         && exchangeIsolatedDummyVariances(
-            index, other->getIndexStructureView(), oldIndices[0], newIndices[0])) {
+            index, other->getIndexStructureView(), oldIndices[0], newIndices[0],
+            csl::option::permissiveCovariantIndices)) {
         if (refresh)
             return Refreshed(std::move(other));
         return Expr(std::move(other));
