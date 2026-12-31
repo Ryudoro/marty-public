@@ -2796,6 +2796,63 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
                && a.getSpace() == b.getSpace() && a.getID() == b.getID()
                && a.getName() == b.getName();
     };
+    // Two explicit releases of one isolated signed dummy pair must
+    // assign each free destination to its own signed source occurrence.
+    if (csl::option::permissiveCovariantIndices
+        && (getType() == csl::Type::TensorElement
+            || getType() == csl::Type::TensorFieldElement)
+        && oldIndices.size() == 2 && newIndices.size() == 2
+        && index.size() == original.size()
+        && oldIndices[0].getSpace()
+        && oldIndices[0].getSpace()->getSignedIndex()
+        && sameLabel(oldIndices[0], oldIndices[1])
+        && oldIndices[0].getSign() != oldIndices[1].getSign()
+        && !sameLabel(newIndices[0], newIndices[1])) {
+        bool valid = true;
+        for (size_t r = 0; r < 2; ++r) {
+            const auto &key = oldIndices[r], &dest = newIndices[r];
+            if (key.getType() != cslIndex::Dummy || key.getFree()
+                || dest.getType() != cslIndex::Free || !dest.getFree()
+                || key.getSpace() != dest.getSpace()
+                || key.getSign() != dest.getSign()
+                || sameLabel(key, dest))
+                valid = false;
+        }
+        const size_t missing = original.size();
+        size_t pos[2] = {missing, missing};
+        for (size_t i = 0; valid && i < original.size(); ++i) {
+            const auto &slot = original[i], &source = index[i];
+            for (size_t r = 0; r < 2; ++r)
+                if (sameLabel(slot, newIndices[r])
+                    || sameLabel(source, newIndices[r]))
+                    valid = false;
+            if (!sameLabel(slot, oldIndices[0])
+                && !sameLabel(source, oldIndices[0]))
+                continue;
+            if (!sameLabel(slot, oldIndices[0])
+                || !sameLabel(source, oldIndices[0])
+                || slot.getType() != cslIndex::Dummy || slot.getFree()
+                || source.getType() != cslIndex::Dummy || source.getFree()
+                || slot.getSign() != source.getSign()) {
+                valid = false;
+                break;
+            }
+            auto &p = pos[slot.getSign() == oldIndices[0].getSign() ? 0 : 1];
+            if (p != missing) {
+                valid = false;
+                break;
+            }
+            p = i;
+        }
+        if (valid && pos[0] != missing && pos[1] != missing) {
+            auto &slots = other->getIndexStructureView();
+            slots[pos[0]] = newIndices[0];
+            slots[pos[1]] = newIndices[1];
+            if (refresh)
+                return Refreshed(std::move(other));
+            return Expr(std::move(other));
+        }
+    }
     // A complete reciprocal request exchanges the two signed dummy slots
     // simultaneously, independently of permissive equality or flipped search.
     if (csl::option::permissiveCovariantIndices
