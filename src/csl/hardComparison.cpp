@@ -121,6 +121,8 @@ int matchBOnA(csl::Expr &                   B,
                     return i.getFree();
                 });
             Bstruct.erase(last, Bstruct.end());
+            if (Astruct.size() != Bstruct.size())
+                return Astruct.size() < Bstruct.size();
             for (size_t j = 0; j != Astruct.size(); ++j) {
                 auto pos = std::find_if(
                     mapping.begin(),
