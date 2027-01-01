@@ -592,15 +592,28 @@ bool IndexStructure::compareWithDummy(const IndexStructure &structure,
             if (not index[i].compareWithDummy(t_index[i])) {
                 return false;
             }
-            if (constraints.find(index[i]) == constraints.end()) {
+            const auto found = constraints.find(index[i]);
+            if (found == constraints.end()) {
                 constraints[index[i]] = t_index[i];
             }
             else {
-                if (constraints[index[i]] != t_index[i]) {
+                if (found->second != t_index[i]) {
+                    return false;
+                }
+                // A signed dummy renaming may reverse both occurrences, but
+                // must preserve their relative variance in strict mode.
+                if (not option::permissiveCovariantIndices
+                    and index[i].getType() == cslIndex::Dummy
+                    and found->first.getType() == cslIndex::Dummy
+                    and found->second.getType() == cslIndex::Dummy
+                    and index[i].getSpace()
+                    and index[i].getSpace()->getSignedIndex()
+                    and (found->first.getSign() != index[i].getSign())
+                            != (found->second.getSign() != t_index[i].getSign())) {
                     return false;
                 }
                 if (not keepAllCosntraints)
-                    constraints.erase(index[i]);
+                    constraints.erase(found);
             }
         }
     }
