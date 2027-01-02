@@ -833,6 +833,91 @@ void TDerivativeElement::setIndexStructure(const IndexStructure &t_structure)
         CALL_SMERROR_SPEC(CSLError::IndexError,
                           std::to_string(t_structure.size()));
 
+    // A nested derivative has already considered the complete requested
+    // structure. Its fallback must not reopen the single-derivative route
+    // on a slice that omits an enclosing index.
+    static thread_local const Abstract *legacyOperand = nullptr;
+
+    // A retained single derivative over two plain fields has a positional
+    // free-index structure even though its sum or product has no setter.
+    // Validate the entire request before propagating it to local storages.
+    const auto setSingleFreeStructure = [&]() {
+        if (empty or not operand or index.size() != 1)
+            return false;
+        const bool sum = operand->getType() == csl::Type::Sum;
+        const bool prod = operand->getType() == csl::Type::Prod;
+        const auto current = getIndexStructure();
+        if ((not sum and not prod) or current.size() != (sum ? 2u : 3u))
+            return false;
+        const auto labelEqual = [](const Index &a, const Index &b) {
+            return a.getSpace() == b.getSpace()
+                   and a.getID() == b.getID() and a.getName() == b.getName();
+        };
+        const auto freeLabel = [](const Index &a) {
+            return a.getType() == cslIndex::Free and a.getFree()
+                   and a.getSpace() != nullptr;
+        };
+        const auto exact = [&](const Index &a, const Index &b) {
+            return freeLabel(a) and freeLabel(b) and labelEqual(a, b)
+                   and a.getSign() == b.getSign();
+        };
+        if (not exact(index[0], current[0]))
+            return false;
+        bool fieldChanged = false;
+        for (size_t i = 0; i < current.size(); ++i) {
+            const auto &a = current[i];
+            const auto &b = t_structure[i];
+            if (not freeLabel(a) or not freeLabel(b)
+                or a.getSpace() != b.getSpace() or a.getSign() != b.getSign())
+                return false;
+            for (size_t j = 0; j < i; ++j)
+                if (labelEqual(a, current[j]) or labelEqual(b, t_structure[j]))
+                    return false;
+            if (i != 0 and not exact(a, b))
+                fieldChanged = true;
+        }
+        if (not fieldChanged)
+            return false;
+        const auto &args = operand->getVectorArgument();
+        if (args.size() != 2 or not args[0] or not args[1]
+            or args[0].get() == args[1].get())
+            return false;
+        if (not getParent_info()
+            or getParent_info()->getType() == cslParent::Metric
+            or getParent_info()->getType() == cslParent::Delta)
+            return false;
+        IndexStructure replacements[2];
+        bool changed[2] = {false, false};
+        for (size_t i = 0; i < 2; ++i) {
+            const auto &leaf = args[i];
+            if (leaf->getType() != csl::Type::TensorFieldElement
+                or not leaf->getParent_info()
+                or leaf->getParent_info()->getType()
+                       != cslParent::TensorFieldElement)
+                return false;
+            const auto &local = leaf->getIndexStructureView();
+            const size_t slot = sum ? 1u : 1u + i;
+            if (local.size() != 1 or not exact(local[0], current[slot]))
+                return false;
+            replacements[i] += t_structure[slot];
+            changed[i] = not exact(current[slot], t_structure[slot]);
+        }
+        IndexStructure outerReplacement;
+        outerReplacement += t_structure[0];
+        const bool outerChanged = not exact(current[0], t_structure[0]);
+        // The structures are snapshotted, including simultaneous swaps;
+        // mutate only existing local storages and preserve pointer topology.
+        for (size_t i = 0; i < 2; ++i)
+            if (changed[i])
+                static_cast<TensorElement *>(args[i].get())
+                    ->TensorElement::setIndexStructure(replacements[i]);
+        if (outerChanged)
+            TensorElement::setIndexStructure(outerReplacement);
+        return true;
+    };
+    if (legacyOperand != this and setSingleFreeStructure())
+        return;
+
     // Prepare simultaneous local index updates for a nested derivative over
     // a sum or product of fields. A sum shares its visible labels across
     // terms; a product exposes the labels of its factors in order.
@@ -979,8 +1064,19 @@ void TDerivativeElement::setIndexStructure(const IndexStructure &t_structure)
                                : a.getName() == b.getName());
             }
         }
-        if (not unchangedComposite)
+        if (not unchangedComposite) {
+            // Keep the original virtual fallback, but do not grant the new
+            // single-derivative route to its direct recursive receiver.
+            // Restore the context on success and on a rejected request.
+            struct RestoreOperand {
+                const Abstract *&slot;
+                const Abstract *previous;
+                ~RestoreOperand() { slot = previous; }
+            } restore{legacyOperand, legacyOperand};
+            if (operand->getType() == csl::Type::TDerivativeElement)
+                legacyOperand = operand.get();
             operand->setIndexStructure(operandStruct);
+        }
         TensorElement::setIndexStructure(derivativeStruct);
     }
     else
