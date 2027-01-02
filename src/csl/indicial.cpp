@@ -3388,10 +3388,72 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
             return key.getSpace() && key.getID() == 0 && key.getSign()
                    && key.getValue() < key.getSpace()->getDim();
         };
+        // A redundant unsigned rule must not disable validation of an
+        // independent signed pair. Exclude it only from this guard; the
+        // original ordered replacement request and matching loop stay intact.
+        std::vector<bool> activeRule(ruleCount, true);
+        auto unsignedRule = [](Index const &key, Index const &dest,
+                               auto type) {
+            return key.getSpace() && key.getSpace() == dest.getSpace()
+                   && !key.getSpace()->getSignedIndex()
+                   && key.getType() == type && dest.getType() == type
+                   && key.getFree() == (type == cslIndex::Free)
+                   && dest.getFree() == (type == cslIndex::Free)
+                   && key.getSign() && dest.getSign();
+        };
+        auto identicalUnsignedDummy = [&](size_t i, size_t j) {
+            return unsignedRule(oldIndices[i], newIndices[i], cslIndex::Dummy)
+                   && unsignedRule(oldIndices[j], newIndices[j], cslIndex::Dummy)
+                   && sameIdentity(oldIndices[i], oldIndices[j])
+                   && sameIdentity(newIndices[i], newIndices[j]);
+        };
+        for (size_t i = 0; i < ruleCount; ++i) {
+            const auto &key = oldIndices[i], &dest = newIndices[i];
+            const bool freeRule = unsignedRule(key, dest, cslIndex::Free);
+            bool redundant = false;
+            if (freeRule) {
+                auto sourceCount = [&](auto const &slots) -> size_t {
+                    size_t count = 0;
+                    for (auto const &slot : slots) {
+                        if (sameIdentity(slot, key)) {
+                            if (slot.getType() != cslIndex::Free
+                                || !slot.getFree() || !slot.getSign())
+                                return slots.size() + 1;
+                            ++count;
+                        }
+                        if (!sameIdentity(key, dest)
+                            && sameIdentity(slot, dest))
+                            return slots.size() + 1;
+                    }
+                    return count;
+                };
+                const size_t expected = sameIdentity(key, dest) ? 1 : 0;
+                redundant = sourceCount(index) == expected
+                            && sourceCount(original) == expected;
+            }
+            for (size_t j = 0; j < i; ++j)
+                redundant = redundant || identicalUnsignedDummy(i, j);
+            if (!redundant)
+                continue;
+            bool independent = true;
+            for (size_t j = 0; j < ruleCount; ++j) {
+                if (i == j || identicalUnsignedDummy(i, j))
+                    continue;
+                if (sameIdentity(key, oldIndices[j])
+                    || sameIdentity(key, newIndices[j])
+                    || sameIdentity(dest, oldIndices[j])
+                    || sameIdentity(dest, newIndices[j]))
+                    independent = false;
+            }
+            if (independent)
+                activeRule[i] = false;
+        }
         preserveMixedPairs = true;
         bool hasSignedPair = false, hasMixedRule = false;
         // Validate every rule before comparing group identities.
         for (size_t i = 0; preserveMixedPairs && i < ruleCount; ++i) {
+            if (!activeRule[i])
+                continue;
             const auto &key = oldIndices[i], &dest = newIndices[i];
             if (!key.getSpace() || key.getSpace() != dest.getSpace()
                 || key.getType() != dest.getType()) {
@@ -3412,12 +3474,16 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
         }
         preserveMixedPairs = preserveMixedPairs && hasSignedPair && hasMixedRule;
         for (size_t i = 0; preserveMixedPairs && i < ruleCount; ++i) {
+            if (!activeRule[i])
+                continue;
             const auto &key = oldIndices[i], &dest = newIndices[i];
             const bool signedDummy = isSignedDummy(key);
             const bool fixed = key.getType() == cslIndex::Fixed;
             const bool dummy = key.getType() == cslIndex::Dummy;
             size_t partners = 0;
             for (size_t j = 0; j < ruleCount; ++j) {
+                if (!activeRule[j])
+                    continue;
                 const bool sameSource = sameIdentity(key, oldIndices[j]);
                 if (sameIdentity(key, newIndices[j])
                     || sameSource != sameIdentity(dest, newIndices[j]))

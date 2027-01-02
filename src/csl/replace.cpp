@@ -459,6 +459,88 @@ csl::Expr Replaced(csl::Expr const               &expr,
                 return expr->replaceIndices(from, to, refresh).value_or(expr);
         }
     }
+    // A disjoint literal unsigned free identity must not send an otherwise
+    // fresh signed dummy pair and independent fixed rule through separate
+    // intermediate labels. The local replacement validates the whole
+    // original request and preserves the explicit signed pair variances.
+    if (csl::option::permissiveCovariantIndices && from.size() == 4
+        && to.size() == 4 && expr
+        && (expr->getType() == csl::Type::TensorElement
+            || expr->getType() == csl::Type::TensorFieldElement)) {
+        auto sameLabel = [](Index const &a, Index const &b) {
+            return a.getType() != cslIndex::Fixed
+                   && b.getType() != cslIndex::Fixed
+                   && a.getSpace() == b.getSpace() && a.getID() == b.getID()
+                   && a.getName() == b.getName();
+        };
+        auto signedDummy = [](Index const &i) {
+            return i.getType() == cslIndex::Dummy && !i.getFree()
+                   && i.getSpace() && i.getSpace()->getSignedIndex();
+        };
+        auto unsignedFree = [](Index const &i) {
+            return i.getType() == cslIndex::Free && i.getFree()
+                   && i.getSpace() && !i.getSpace()->getSignedIndex()
+                   && i.getSign();
+        };
+        auto fixed = [](Index const &i) {
+            return i.getType() == cslIndex::Fixed && i.getSpace()
+                   && !i.getSpace()->getSignedIndex() && i.getID() == 0
+                   && i.getSign() && i.getValue() < i.getSpace()->getDim();
+        };
+        const size_t n = from.size();
+        size_t pair[2] = {n, n}, np = 0, identity = n, component = n;
+        bool valid = true;
+        for (size_t r = 0; r < n; ++r) {
+            const auto &key = from[r], &dest = to[r];
+            if (signedDummy(key) && signedDummy(dest)
+                && key.getSpace() == dest.getSpace()
+                && !sameLabel(key, dest) && np < 2)
+                pair[np++] = r;
+            else if (unsignedFree(key) && unsignedFree(dest)
+                     && sameLabel(key, dest) && identity == n)
+                identity = r;
+            else if (fixed(key) && fixed(dest)
+                     && key.getSpace() == dest.getSpace()
+                     && !key.exactMatch(dest) && component == n)
+                component = r;
+            else
+                valid = false;
+        }
+        if (valid && np == 2 && identity != n && component != n
+            && sameLabel(from[pair[0]], from[pair[1]])
+            && sameLabel(to[pair[0]], to[pair[1]])
+            && from[pair[0]].getSign() != from[pair[1]].getSign()
+            && to[pair[0]].getSign() != to[pair[1]].getSign()
+            && from[identity].getSpace() != from[component].getSpace()) {
+            size_t positive = 0, negative = 0, freeCount = 0, fixedCount = 0;
+            for (const auto &slot : expr->getIndexStructureView()) {
+                if (sameLabel(slot, to[pair[0]])
+                    || slot.exactMatch(to[component]))
+                    valid = false;
+                if (sameLabel(slot, from[pair[0]])) {
+                    if (!signedDummy(slot))
+                        valid = false;
+                    else if (slot.getSign())
+                        ++positive;
+                    else
+                        ++negative;
+                }
+                if (sameLabel(slot, from[identity])) {
+                    if (!unsignedFree(slot))
+                        valid = false;
+                    ++freeCount;
+                }
+                if (slot.exactMatch(from[component])) {
+                    if (!fixed(slot))
+                        valid = false;
+                    ++fixedCount;
+                }
+            }
+            if (valid && positive == 1 && negative == 1 && freeCount == 1
+                && fixedCount == 1)
+                return expr->replaceIndices(from, to, refresh).value_or(expr);
+        }
+    }
     bool commonIndex
         = std::any_of(begin(from), end(from), [&to](csl::Index const &i) {
               return i.getType() != cslIndex::Fixed
