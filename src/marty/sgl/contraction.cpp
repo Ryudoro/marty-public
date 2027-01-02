@@ -221,7 +221,7 @@ GExpr momentumGammaContraction(IndexChain const &init,
         nu,
         i,
         j)
-    auto rho               = mu.rename();
+    auto rho               = -mu.rename();
     auto [expr, chain]     = init.cut(i, j - i + 1);
     auto const &m_argument = init.m_argument;
     if (init.isGammaMu(m_argument[i]) && init.isGammaMu(m_argument[j])) {

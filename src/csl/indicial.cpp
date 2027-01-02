@@ -117,6 +117,19 @@ Expr generateTensor(const string &name, const vector<const Space *> &spaces)
     return tensor;
 }
 
+// Only validate pairs selected for an actual contraction. Dummy storage and
+// index identity remain independent of this strict variance requirement.
+static void checkConsumedIndexVariance(const Index &left, const Index &right)
+{
+    if (not option::permissiveCovariantIndices
+        and left.getType() != cslIndex::Fixed
+        and left == right
+        and left.getSpace()
+        and left.getSpace()->getSignedIndex()
+        and left.getSign() == right.getSign())
+        CALL_SMERROR(CSLError::RuntimeError);
+}
+
 ///////////////////////////////////////////////////
 /*************************************************/
 // Class SelfContraction                         //
@@ -245,6 +258,11 @@ Expr SelfContraction::applyIndices(const Expr            &A,
     // Should be called IIF (*this == targetContraction)
     if (swappable and not compare(targetContraction))
         return getSwapped().applyIndices(A, B, targetContraction, res);
+
+    const auto indicesA = A->getIndexStructure();
+    const auto indicesB = B->getIndexStructure();
+    for (const auto &pair : contraction)
+        checkConsumedIndexVariance(indicesA[pair.first], indicesB[pair.second]);
 
     IndexStructure structA  = getFreeContractionIndex(A, 0);
     IndexStructure structB  = getFreeContractionIndex(B, 1);
@@ -2096,10 +2114,12 @@ Expr MetricParent::contraction(const Abstract *self, Expr_info B) const
         // the metric (index present in self_struct) then we apply the metric
         // rule, i.e. raise or lower the index and remove the metric term.
         if (self_struct[0] == B_index) {
+            checkConsumedIndexVariance(self_struct[0], B_index);
             Replace(copy_B, B_index, self_struct[1]);
             return copy_B;
         }
         else if (self_struct[1] == B_index) {
+            checkConsumedIndexVariance(self_struct[1], B_index);
             Replace(copy_B, B_index, self_struct[0]);
             return copy_B;
         }
@@ -2210,10 +2230,12 @@ Expr DeltaParent::contraction(const Abstract *self, Expr_info B) const
         // the delta (index present in self_struct) then we apply the delta
         // rule, i.e. raise or lower the index and remove the delta term.
         if (self_struct[0] == B_index) {
+            checkConsumedIndexVariance(self_struct[0], B_index);
             Replace(copy_B, B_index, self_struct[1]);
             return copy_B;
         }
         else if (self_struct[1] == B_index) {
+            checkConsumedIndexVariance(self_struct[1], B_index);
             Replace(copy_B, B_index, self_struct[0]);
             return copy_B;
         }
