@@ -141,6 +141,10 @@ Expr TensorFieldParent::operator()(vector<Index> indices,
 {
     createFixedIndices(indices);
     checkIndicialAndFieldRequest(indices, t_vector.get());
+    // A one-index derivative must use its scalar virtual constructor.
+    // The ordinary field path and vector validation remain unchanged.
+    if (indices.size() == 1 && dynamic_cast<TDerivativeParent *>(this))
+        return (*this)(indices.front(), t_vector);
     if (keepBestPermutation)
         return tensorfieldelement_s(t_vector, self(), indices);
     return csl::make_shared<TensorFieldElement>(t_vector, self(), indices);
