@@ -3530,6 +3530,118 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
                 && partners == (signedDummy ? 1u : 0u) && local;
         }
     }
+    // A complete, fresh signed dummy pair is independent of one free
+    // and one fixed substitution in two other spaces. Preserve its explicit
+    // variance for the boundary cases below, without changing how either
+    // independent rule is evaluated by the existing replacement loop.
+    if (!preserveMixedPairs && csl::option::permissiveCovariantIndices
+        && (getType() == csl::Type::TensorElement
+            || getType() == csl::Type::TensorFieldElement)
+        && ruleCount == 4 && newIndices.size() == ruleCount
+        && index.size() == original.size()) {
+        auto signedDummy = [&](Index const &i) {
+            return isSignedDummy(i) && !i.getFree();
+        };
+        auto validFree = [](Index const &i) {
+            return i.getSpace() && i.getType() == cslIndex::Free
+                   && i.getFree()
+                   && (i.getSpace()->getSignedIndex() || i.getSign());
+        };
+        auto fixedValue = [](Index const &i) {
+            return i.getSpace() && i.getType() == cslIndex::Fixed
+                   && i.getValue() < i.getSpace()->getDim();
+        };
+        auto canonicalFixed = [&](Index const &i) {
+            return fixedValue(i) && i.getSign() && i.getID() == 0;
+        };
+        const size_t n = ruleCount;
+        size_t pair[2] = {n, n}, np = 0, free = n, fixed = n;
+        bool valid = true;
+        for (size_t r = 0; r < n; ++r) {
+            const auto &key = oldIndices[r], &dest = newIndices[r];
+            if (!key.getSpace() || key.getSpace() != dest.getSpace()) {
+                valid = false;
+                break;
+            }
+            if (signedDummy(key) && signedDummy(dest)
+                && !sameLabel(key, dest) && np < 2)
+                pair[np++] = r;
+            else if (validFree(key) && validFree(dest)
+                     && !sameLabel(key, dest) && free == n)
+                free = r;
+            else if (fixedValue(key) && key.getSign() && fixedValue(dest)
+                     && dest.getID() == 0
+                     && (dest.getSign() || dest.getSpace()->getSignedIndex())
+                     && key.getValue() != dest.getValue() && fixed == n)
+                fixed = r;
+            else
+                valid = false;
+        }
+        if (valid && np == 2 && free != n && fixed != n
+            && sameLabel(oldIndices[pair[0]], oldIndices[pair[1]])
+            && sameLabel(newIndices[pair[0]], newIndices[pair[1]])
+            && oldIndices[pair[0]].getSign() != oldIndices[pair[1]].getSign()
+            && newIndices[pair[0]].getSign() != newIndices[pair[1]].getSign()
+            && oldIndices[pair[0]].getSpace() != oldIndices[free].getSpace()
+            && oldIndices[pair[0]].getSpace() != oldIndices[fixed].getSpace()
+            && oldIndices[free].getSpace() != oldIndices[fixed].getSpace()) {
+            const auto &p = oldIndices[pair[0]], &pd = newIndices[pair[0]];
+            const auto &f = oldIndices[free], &fd = newIndices[free];
+            const auto &x = oldIndices[fixed], &xd = newIndices[fixed];
+            size_t positive = 0, negative = 0, freeCount = 0, fixedCount = 0;
+            bool occupiedFixed = false;
+            for (size_t j = 0; valid && j < index.size(); ++j) {
+                const auto &slot = index[j], &copy = original[j];
+                if (sameLabel(slot, pd) || sameLabel(copy, pd)
+                    || sameLabel(slot, fd) || sameLabel(copy, fd))
+                    valid = false;
+                if (sameLabel(slot, p) != sameLabel(copy, p)
+                    || sameLabel(slot, f) != sameLabel(copy, f)
+                    || slot.exactMatch(x) != copy.exactMatch(x)
+                    || slot.exactMatch(xd) != copy.exactMatch(xd))
+                    valid = false;
+                if (sameLabel(slot, p)) {
+                    if (!signedDummy(slot) || !signedDummy(copy)
+                        || slot.getSign() != copy.getSign())
+                        valid = false;
+                    else if (slot.getSign())
+                        ++positive;
+                    else
+                        ++negative;
+                }
+                if (sameLabel(slot, f)) {
+                    if (!validFree(slot) || !validFree(copy)
+                        || slot.getSign() != f.getSign()
+                        || copy.getSign() != f.getSign())
+                        valid = false;
+                    ++freeCount;
+                }
+                if (slot.exactMatch(x)) {
+                    if (!canonicalFixed(slot) || !canonicalFixed(copy))
+                        valid = false;
+                    ++fixedCount;
+                }
+                if (slot.exactMatch(xd)) {
+                    if (!canonicalFixed(slot) || !canonicalFixed(copy))
+                        valid = false;
+                    occupiedFixed = true;
+                }
+                if (flipped && (slot.exactMatch(x.getFlipped())
+                                || copy.exactMatch(x.getFlipped()))
+                    && !slot.exactMatch(x))
+                    valid = false;
+            }
+            // One variation at a time: do not infer a contract for compound
+            // boundary requests or malformed multiplicities from these cases.
+            const size_t variations = size_t(flipped) + size_t(occupiedFixed)
+                + size_t(x.getID() != 0) + size_t(!xd.getSign())
+                + size_t(f.getSign() != fd.getSign());
+            preserveMixedPairs = valid && positive == 1 && negative == 1
+                && freeCount == 1 && fixedCount > 0 && variations == 1
+                && (!flipped || (!f.getSpace()->getSignedIndex()
+                                 && !x.getSpace()->getSignedIndex()));
+        }
+    }
     auto matches = [&](Index const &slot, Index const &key) {
         const bool preserveVariance
             = preservePair || preserveTwoPairs || preserveIndependentPairs
