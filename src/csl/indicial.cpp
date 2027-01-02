@@ -3642,6 +3642,139 @@ TensorElement::replaceIndices(std::vector<csl::Index> const &oldIndices,
                                  && !x.getSpace()->getSignedIndex()));
         }
     }
+    // Keep the explicit signed pair independent of supported unsigned
+    // collisions, a one-way free-label chain, or an exact-type no-op rule.
+    if (!preserveMixedPairs && !flipped && csl::option::permissiveCovariantIndices
+        && (getType() == csl::Type::TensorElement
+            || getType() == csl::Type::TensorFieldElement)
+        && ruleCount == 4 && newIndices.size() == ruleCount
+        && index.size() == original.size()) {
+        auto classify = [&](auto const &slots) {
+            auto same = [](Index const &a, Index const &b) {
+                return a.getType() != cslIndex::Fixed
+                       && b.getType() != cslIndex::Fixed
+                       && a.getSpace() == b.getSpace()
+                       && a.getID() == b.getID() && a.getName() == b.getName();
+            };
+            auto pairIndex = [](Index const &i) {
+                return i.getSpace() && i.getSpace()->getSignedIndex()
+                       && i.getType() == cslIndex::Dummy && !i.getFree();
+            };
+            auto freeIndex = [](Index const &i) {
+                return i.getSpace() && !i.getSpace()->getSignedIndex()
+                       && i.getType() == cslIndex::Free && i.getFree()
+                       && i.getSign();
+            };
+            auto dummyIndex = [](Index const &i) {
+                return i.getSpace() && !i.getSpace()->getSignedIndex()
+                       && i.getType() == cslIndex::Dummy && !i.getFree()
+                       && i.getSign();
+            };
+            auto fixedIndex = [](Index const &i) {
+                return i.getSpace() && !i.getSpace()->getSignedIndex()
+                       && i.getType() == cslIndex::Fixed && i.getID() == 0
+                       && i.getSign() && i.getValue() < i.getSpace()->getDim();
+            };
+            const size_t n = 4;
+            size_t pair[2] = {n,n}, aux[2] = {n,n}, np=0, na=0;
+            for (size_t r=0; r<n; ++r) {
+                const auto &k = oldIndices[r], &d = newIndices[r];
+                if (!k.getSpace() || k.getSpace()!=d.getSpace())
+                    return 0;
+                if (pairIndex(k) && pairIndex(d) && !same(k,d) && np<2)
+                    pair[np++]=r;
+                else if (na<2)
+                    aux[na++]=r;
+                else
+                    return 0;
+            }
+            if (np!=2 || na!=2)
+                return 0;
+            const auto &p=oldIndices[pair[0]], &pd=newIndices[pair[0]];
+            if (!same(p,oldIndices[pair[1]]) || !same(pd,newIndices[pair[1]])
+                || p.getSign()==oldIndices[pair[1]].getSign()
+                || pd.getSign()==newIndices[pair[1]].getSign())
+                return 0;
+            size_t pos=0, neg=0;
+            for (auto const &s:slots) {
+                if (same(s,pd))
+                    return 0;
+                if (same(s,p)) {
+                    if (!pairIndex(s))
+                        return 0;
+                    if (s.getSign())
+                        ++pos;
+                    else
+                        ++neg;
+                }
+            }
+            if (pos!=1 || neg!=1)
+                return 0;
+            const auto countFree = [&](Index const &label) -> size_t {
+                size_t count=0;
+                for (auto const &s:slots)
+                    if (same(s,label)) {
+                        if (!freeIndex(s))
+                            return slots.size()+1;
+                        ++count;
+                    }
+                return count;
+            };
+            const auto &a=oldIndices[aux[0]], &ad=newIndices[aux[0]];
+            const auto &b=oldIndices[aux[1]], &bd=newIndices[aux[1]];
+            if (a.getSpace()==p.getSpace() || b.getSpace()==p.getSpace())
+                return 0;
+            if (freeIndex(a) && freeIndex(ad) && freeIndex(b)
+                && freeIndex(bd) && a.getSpace()==b.getSpace()
+                && !same(a,b) && !same(a,ad) && !same(b,bd)
+                && countFree(a)==1 && countFree(b)==1) {
+                // Both rules consume distinct existing free labels. A collision
+                // contracts only on refresh; a one-way chain is simultaneous.
+                if (same(ad,bd) && countFree(ad)==0)
+                    return 2;
+                const bool ab=same(ad,b), ba=same(bd,a);
+                if (ab!=ba && countFree(ad)==size_t(ab)
+                    && countFree(bd)==size_t(ba))
+                    return 3;
+                return 0;
+            }
+            for (size_t j=0;j<2;++j) {
+                const auto &f=oldIndices[aux[j]], &fd=newIndices[aux[j]];
+                const auto &x=oldIndices[aux[1-j]], &xd=newIndices[aux[1-j]];
+                if (!fixedIndex(x) || !fixedIndex(xd)
+                    || x.exactMatch(xd) || f.getSpace()==x.getSpace()
+                    || same(f,fd))
+                    continue;
+                size_t xc=0;
+                for (auto const &s:slots) {
+                    if (s.exactMatch(xd))
+                        return 0;
+                    if (s.exactMatch(x)) {
+                        if (!fixedIndex(s))
+                            return 0;
+                        ++xc;
+                    }
+                }
+                if (xc!=1 || countFree(f)!=1)
+                    continue;
+                if (freeIndex(f) && freeIndex(fd) && countFree(fd)==1)
+                    return 1;
+                // The dummy key has no exact match: the single free slot
+                // of that label stays untouched; only the real pair is fixed.
+                if (dummyIndex(f) && dummyIndex(fd) && countFree(fd)==0)
+                    return 4;
+            }
+            return 0;
+        };
+        const int c=classify(index);
+        bool aligned = c!=0 && classify(original)==c;
+        for (size_t j=0; aligned && j<index.size(); ++j)
+            aligned = index[j].exactMatch(original[j])
+                      && index[j].getSign()==original[j].getSign()
+                      && index[j].getType()==original[j].getType()
+                      && index[j].getFree()==original[j].getFree();
+        preserveMixedPairs=aligned;
+    }
     auto matches = [&](Index const &slot, Index const &key) {
         const bool preserveVariance
             = preservePair || preserveTwoPairs || preserveIndependentPairs

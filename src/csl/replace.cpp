@@ -541,6 +541,132 @@ csl::Expr Replaced(csl::Expr const               &expr,
                 return expr->replaceIndices(from, to, refresh).value_or(expr);
         }
     }
+    // An unsigned one-way chain in a separate space must not send a
+    // complete signed dummy pair through distinct intermediate labels.
+    if (csl::option::permissiveCovariantIndices && from.size()==4
+        && to.size()==4 && expr
+        && (expr->getType()==csl::Type::TensorElement
+            || expr->getType()==csl::Type::TensorFieldElement)) {
+        auto classify = [&](auto const &slots) {
+            auto same = [](Index const &a, Index const &b) {
+                return a.getType() != cslIndex::Fixed
+                       && b.getType() != cslIndex::Fixed
+                       && a.getSpace() == b.getSpace()
+                       && a.getID() == b.getID() && a.getName() == b.getName();
+            };
+            auto pairIndex = [](Index const &i) {
+                return i.getSpace() && i.getSpace()->getSignedIndex()
+                       && i.getType() == cslIndex::Dummy && !i.getFree();
+            };
+            auto freeIndex = [](Index const &i) {
+                return i.getSpace() && !i.getSpace()->getSignedIndex()
+                       && i.getType() == cslIndex::Free && i.getFree()
+                       && i.getSign();
+            };
+            auto dummyIndex = [](Index const &i) {
+                return i.getSpace() && !i.getSpace()->getSignedIndex()
+                       && i.getType() == cslIndex::Dummy && !i.getFree()
+                       && i.getSign();
+            };
+            auto fixedIndex = [](Index const &i) {
+                return i.getSpace() && !i.getSpace()->getSignedIndex()
+                       && i.getType() == cslIndex::Fixed && i.getID() == 0
+                       && i.getSign() && i.getValue() < i.getSpace()->getDim();
+            };
+            const size_t n = 4;
+            size_t pair[2] = {n,n}, aux[2] = {n,n}, np=0, na=0;
+            for (size_t r=0; r<n; ++r) {
+                const auto &k = from[r], &d = to[r];
+                if (!k.getSpace() || k.getSpace()!=d.getSpace())
+                    return 0;
+                if (pairIndex(k) && pairIndex(d) && !same(k,d) && np<2)
+                    pair[np++]=r;
+                else if (na<2)
+                    aux[na++]=r;
+                else
+                    return 0;
+            }
+            if (np!=2 || na!=2)
+                return 0;
+            const auto &p=from[pair[0]], &pd=to[pair[0]];
+            if (!same(p,from[pair[1]]) || !same(pd,to[pair[1]])
+                || p.getSign()==from[pair[1]].getSign()
+                || pd.getSign()==to[pair[1]].getSign())
+                return 0;
+            size_t pos=0, neg=0;
+            for (auto const &s:slots) {
+                if (same(s,pd))
+                    return 0;
+                if (same(s,p)) {
+                    if (!pairIndex(s))
+                        return 0;
+                    if (s.getSign())
+                        ++pos;
+                    else
+                        ++neg;
+                }
+            }
+            if (pos!=1 || neg!=1)
+                return 0;
+            const auto countFree = [&](Index const &label) -> size_t {
+                size_t count=0;
+                for (auto const &s:slots)
+                    if (same(s,label)) {
+                        if (!freeIndex(s))
+                            return slots.size()+1;
+                        ++count;
+                    }
+                return count;
+            };
+            const auto &a=from[aux[0]], &ad=to[aux[0]];
+            const auto &b=from[aux[1]], &bd=to[aux[1]];
+            if (a.getSpace()==p.getSpace() || b.getSpace()==p.getSpace())
+                return 0;
+            if (freeIndex(a) && freeIndex(ad) && freeIndex(b)
+                && freeIndex(bd) && a.getSpace()==b.getSpace()
+                && !same(a,b) && !same(a,ad) && !same(b,bd)
+                && countFree(a)==1 && countFree(b)==1) {
+                // Both rules consume distinct existing free labels. A collision
+                // contracts only on refresh; a one-way chain is simultaneous.
+                if (same(ad,bd) && countFree(ad)==0)
+                    return 2;
+                const bool ab=same(ad,b), ba=same(bd,a);
+                if (ab!=ba && countFree(ad)==size_t(ab)
+                    && countFree(bd)==size_t(ba))
+                    return 3;
+                return 0;
+            }
+            for (size_t j=0;j<2;++j) {
+                const auto &f=from[aux[j]], &fd=to[aux[j]];
+                const auto &x=from[aux[1-j]], &xd=to[aux[1-j]];
+                if (!fixedIndex(x) || !fixedIndex(xd)
+                    || x.exactMatch(xd) || f.getSpace()==x.getSpace()
+                    || same(f,fd))
+                    continue;
+                size_t xc=0;
+                for (auto const &s:slots) {
+                    if (s.exactMatch(xd))
+                        return 0;
+                    if (s.exactMatch(x)) {
+                        if (!fixedIndex(s))
+                            return 0;
+                        ++xc;
+                    }
+                }
+                if (xc!=1 || countFree(f)!=1)
+                    continue;
+                if (freeIndex(f) && freeIndex(fd) && countFree(fd)==1)
+                    return 1;
+                // The dummy key has no exact match: the single free slot
+                // of that label stays untouched; only the real pair is fixed.
+                if (dummyIndex(f) && dummyIndex(fd) && countFree(fd)==0)
+                    return 4;
+            }
+            return 0;
+        };
+        if (classify(expr->getIndexStructureView())==3)
+            return expr->replaceIndices(from,to,refresh).value_or(expr);
+    }
     bool commonIndex
         = std::any_of(begin(from), end(from), [&to](csl::Index const &i) {
               return i.getType() != cslIndex::Fixed
